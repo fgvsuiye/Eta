@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Document
 import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
 import top.yukonga.miuix.kmp.icon.symbol.Maintenance
 import top.yukonga.miuix.kmp.icon.symbol.MoreConnections
+import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import io.github.mangi.eta.agent.model.catalog.AgentToolCatalog
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
@@ -59,6 +60,15 @@ class ToolCatalogUiTest {
         assertEquals(MiuixIcons.Symbol.Document, iconForTool("fetch_url"))
         assertEquals(MiuixIcons.Symbol.MoreConnections, iconForTool("mcp_server_search_012345"))
         assertEquals(MiuixIcons.Symbol.Maintenance, iconForTool("unknown_tool"))
+    }
+
+    @Test
+    fun runtimeInspectionCardHasDedicatedGroupIconAndRootRequirement() {
+        val group = buildToolsState(RuntimeEnvironment.getApplication()).groups
+            .first { it.id == "runtime_inspect" }
+        assertEquals(listOf("runtime_inspect"), group.tools.map { it.id })
+        assertEquals(MiuixIcons.Symbol.Scan, iconForTool("runtime_inspect"))
+        assertEquals(RootRequirement.REQUIRED, toolCardRequirement("runtime_inspect").rootRequirement)
     }
 
     @Test

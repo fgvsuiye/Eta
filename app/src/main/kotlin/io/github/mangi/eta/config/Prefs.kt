@@ -44,6 +44,8 @@ internal object Prefs {
         const val AGENT_DEVICE_DIRECT_TOOLS = "agent_device_direct_tools"
         const val AGENT_DEVICE_SENSITIVE_READ_TOOLS = "agent_device_sensitive_read_tools"
         const val AGENT_DEVICE_SENSITIVE_ACTION_TOOLS = "agent_device_sensitive_action_tools"
+        const val AGENT_RUNTIME_INSPECT = "agent_runtime_inspect"
+        const val AGENT_RUNTIME_INSPECT_ADVANCED = "agent_runtime_inspect_advanced"
         const val AGENT_DEFAULT_REASONING_EFFORT = "agent_default_reasoning_effort"
         const val AGENT_AUTO_COMPACTION_ENABLED = "agent_auto_compaction_enabled"
         const val AGENT_SUBAGENT_ENABLED = "agent_subagent_enabled"
@@ -63,6 +65,7 @@ internal object Prefs {
             AGENT_DEVICE_DIRECT_TOOLS to true,
             AGENT_DEVICE_SENSITIVE_READ_TOOLS to true,
             AGENT_DEVICE_SENSITIVE_ACTION_TOOLS to true,
+            AGENT_RUNTIME_INSPECT to true,
             AGENT_AUTO_COMPACTION_ENABLED to true,
             AGENT_SUBAGENT_ENABLED to true,
             AGENT_VIRTUAL_DISPLAY_ENABLED to true,
@@ -76,6 +79,7 @@ internal object Prefs {
             AGENT_DEVICE_DIRECT_TOOLS,
             AGENT_DEVICE_SENSITIVE_READ_TOOLS,
             AGENT_DEVICE_SENSITIVE_ACTION_TOOLS,
+            AGENT_RUNTIME_INSPECT,
             AGENT_AUTO_COMPACTION_ENABLED,
             AGENT_SUBAGENT_ENABLED,
             AGENT_VIRTUAL_DISPLAY_ENABLED,
@@ -132,6 +136,9 @@ internal object Prefs {
     fun getString(key: String): String {
         return remote?.getString(key, "") ?: ""
     }
+
+    fun runtimeInspectAdvanced(preferences: SharedPreferences? = localAgent): Boolean =
+        preferences?.getBoolean(Keys.AGENT_RUNTIME_INSPECT_ADVANCED, false) ?: false
 
     fun defaultReasoningEffort(
         preferences: SharedPreferences? = localAgent ?: remote,

@@ -1,0 +1,9 @@
+<resources>
+    <string name="live_step_label">Step %1$d · %2$s</string>
+    <string name="live_step_running">Running</string>
+    <string name="live_step_done">Done</string>
+    <string name="live_step_pending">Pending</string>
+    <string name="live_step_failed">Failed</string>
+    <string name="live_step_total">%1$d steps</string>
+    <string name="live_step_finished">All %1$d steps complete</string>
+</resources>

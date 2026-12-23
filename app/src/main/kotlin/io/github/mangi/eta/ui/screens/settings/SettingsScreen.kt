@@ -471,6 +471,11 @@ private fun SettingsPageContent(
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ConversationTitleSettings),
                 )
                 ArrowPreference(
+                    title = stringResource(R.string.route_armor_prompt),
+                    onClick = { onNavigate(AppRoute.ArmorSettings) },
+                    holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ArmorSettings),
+                )
+                ArrowPreference(
                     title = stringResource(R.string.ui_memory_b55ff5),
                     onClick = { onNavigate(AppRoute.Memory) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.Memory),
@@ -512,6 +517,10 @@ private fun SettingsPageContent(
                     onClick = { onNavigate(AppRoute.ScheduledTasks) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.ScheduledTasks),
                 )
+                ArrowPreference(
+                    title = stringResource(R.string.route_github_account),
+                    onClick = { onNavigate(AppRoute.GitHubAccount) },
+                )
             }
         }
 
@@ -542,6 +551,38 @@ private fun SettingsPageContent(
                     summary = stringResource(R.string.settings_virtual_display_summary),
                     key = Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED,
                     history = enhancementHistory,
+                )
+                SwitchPref(
+                    context = context,
+                    prefs = agentPrefs,
+                    title = stringResource(R.string.settings_runtime_inspect_title),
+                    summary = stringResource(R.string.settings_runtime_inspect_summary),
+                    key = Prefs.Keys.AGENT_RUNTIME_INSPECT,
+                    history = enhancementHistory,
+                )
+                RuntimeInspectionConnectionPreference(
+                    context = context,
+                    preferences = agentPrefs,
+                )
+                var inspectAdvanced by remember(agentPrefs) {
+                    mutableStateOf(Prefs.runtimeInspectAdvanced(agentPrefs))
+                }
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_runtime_inspect_mode),
+                    summary = stringResource(if (inspectAdvanced) R.string.settings_runtime_inspect_advanced_summary else R.string.settings_runtime_inspect_default_summary),
+                    items = listOf(
+                        stringResource(R.string.settings_runtime_inspect_default),
+                        stringResource(R.string.settings_runtime_inspect_advanced),
+                    ),
+                    selectedIndex = if (inspectAdvanced) 1 else 0,
+                    backdrop = currentGlassOverlayBackdrop(),
+                    onSelectedIndexChange = { index ->
+                        if (putBooleanSync(agentPrefs!!, Prefs.Keys.AGENT_RUNTIME_INSPECT_ADVANCED, index == 1)) {
+                            inspectAdvanced = index == 1
+                        } else {
+                            Toast.makeText(context, R.string.settings_write_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 )
                 ArrowPreference(
                     title = stringResource(R.string.ui_linux_tool_environment_314d22),
@@ -690,6 +731,18 @@ private fun SettingsPageContent(
             }
         }
 
+        // ── 提示词与工具（定制） ──────────────────────────────────
+        item(key = "section_prompt_studio") {
+            SmallTitle(stringResource(R.string.prompt_studio_section))
+            SettingsGroupCard {
+                ArrowPreference(
+                    title = stringResource(R.string.prompt_studio_title),
+                    summary = stringResource(R.string.prompt_studio_section_summary),
+                    onClick = { onNavigate(AppRoute.PromptStudio) },
+                )
+            }
+        }
+
         item(key = "section_about_title") {
             SmallTitle(stringResource(R.string.ui_about_bed172))
         }
@@ -815,6 +868,19 @@ internal fun AppRoute?.matchesSettingsEntry(entry: AppRoute): Boolean =
     this?.settingsMasterEntry() == entry
 
 private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
+    AppRoute.GitHubAccount -> AppRoute.GitHubAccount
+    is AppRoute.PromptStudio,
+    is AppRoute.PromptEditor,
+    is AppRoute.PromptVersions,
+    is AppRoute.PromptTools,
+    is AppRoute.PromptPresets,
+    is AppRoute.PromptPresetEditor,
+    is AppRoute.PromptSnapshots,
+    is AppRoute.PromptSnapshotDetail,
+    is AppRoute.PromptEffective,
+    is AppRoute.PromptEffectiveItem,
+    is AppRoute.PromptToolGroups,
+    is AppRoute.PromptIntegrity -> AppRoute.PromptStudio
     AppRoute.ModelProviders,
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
@@ -824,6 +890,7 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     -> AppRoute.ModelProviders
 
     AppRoute.ConversationTitleSettings -> AppRoute.ConversationTitleSettings
+    AppRoute.ArmorSettings -> AppRoute.ArmorSettings
     AppRoute.Memory -> AppRoute.Memory
     AppRoute.Skills -> AppRoute.Skills
 

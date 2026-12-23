@@ -49,6 +49,9 @@ sealed interface AppRoute : NavKey {
     data object ConversationTitleSettings : AppRoute
 
     @Serializable
+    data object ArmorSettings : AppRoute
+
+    @Serializable
     data object AssistantOverlaySettings : AppRoute
 
     @Serializable
@@ -97,6 +100,44 @@ sealed interface AppRoute : NavKey {
     data object Memory : AppRoute
 
     @Serializable
+    data object PromptStudio : AppRoute
+
+    @Serializable
+    data object PromptEditor : AppRoute
+
+    @Serializable
+    data object PromptVersions : AppRoute
+
+    @Serializable
+    data object PromptTools : AppRoute
+
+    @Serializable
+    data object PromptPresets : AppRoute
+
+    @Serializable
+    data object PromptSnapshots : AppRoute
+
+    @Serializable
+    data class PromptSnapshotDetail(val fileName: String) : AppRoute
+
+    @Serializable
+    data class PromptPresetEditor(val name: String? = null) : AppRoute
+
+    @Serializable
+    data object PromptIntegrity : AppRoute
+
+    @Serializable
+    data object PromptEffective : AppRoute
+
+    /** segment = -1 表示工具清单，>=0 表示第 N 段 system 消息。 */
+    @Serializable
+    data class PromptEffectiveItem(val segment: Int) : AppRoute
+
+    @Serializable
+    data object PromptToolGroups : AppRoute
+
+
+    @Serializable
     data object LinuxEnvironment : AppRoute
 
     @Serializable
@@ -119,6 +160,9 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data object McpServers : AppRoute
+
+    @Serializable
+    data object GitHubAccount : AppRoute
 
     @Serializable
     data class McpServerDetail(val serverId: String) : AppRoute

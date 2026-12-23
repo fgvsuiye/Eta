@@ -13,8 +13,49 @@ fun normalizeAppearanceDensityScale(value: Float): Float {
     return (clamped * 100f).roundToInt() / 100f
 }
 
+/** 聊天背景类型：无 / 内置渐变预设 / 自定义图片。 */
+@Serializable
+enum class ChatBackgroundType(val persistedValue: String) {
+    NONE("none"),
+    PRESET_GRADIENT("preset_gradient"),
+    CUSTOM_IMAGE("custom_image");
+
+    companion object {
+        fun fromPersistedValue(value: String?): ChatBackgroundType =
+            entries.firstOrNull { it.persistedValue == value } ?: NONE
+    }
+}
+
+/** 消息卡片外观：透明（直接铺在背景上）/ 实心卡片 / 半透明卡片。 */
+@Serializable
+enum class ChatMessageSurfaceStyle(val persistedValue: String) {
+    TRANSPARENT("transparent"),
+    SOLID_CARD("solid_card"),
+    TRANSLUCENT_CARD("translucent_card");
+
+    companion object {
+        fun fromPersistedValue(value: String?): ChatMessageSurfaceStyle =
+            entries.firstOrNull { it.persistedValue == value } ?: SOLID_CARD
+    }
+}
+
+@Serializable
+data class ChatBackgroundSettings(
+    val type: ChatBackgroundType = ChatBackgroundType.NONE,
+    val presetId: String = "mist_blue",
+    val customImagePath: String? = null,
+    /** 高斯模糊半径（dp，0–24）。 */
+    val blurDp: Float = 0f,
+    /** 背景压暗/压亮遮罩强度（0–0.7）。 */
+    val dimAlpha: Float = 0.16f,
+    val surfaceStyle: ChatMessageSurfaceStyle = ChatMessageSurfaceStyle.SOLID_CARD,
+    /** 半透明卡片的底色不透明度（0–1，0 = 完全透明）。 */
+    val cardAlpha: Float = 0.92f,
+)
+
 @Serializable
 data class AppearanceSettings(
+    val chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
     val themeMode: AppearanceThemeMode = AppearanceThemeMode.SYSTEM,
     val monetEnabled: Boolean = false,
     val paletteStyle: AppearancePaletteStyle = AppearancePaletteStyle.TONAL_SPOT,

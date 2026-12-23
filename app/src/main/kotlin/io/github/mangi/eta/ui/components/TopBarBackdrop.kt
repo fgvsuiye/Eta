@@ -14,7 +14,6 @@ import io.github.mangi.eta.ui.app.LocalAppearanceSettings
 import io.github.mangi.eta.ui.layout.BottomBarBackdropLayout
 import io.github.mangi.eta.ui.layout.TopBarBackdropLayout
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
@@ -43,7 +42,6 @@ internal fun TopBarBackdrop(
         Modifier
     }
     val background = if (progressiveBackdrop != null) {
-        val tint = remember(backgroundColor) { listOf(BlendColorEntry(backgroundColor.copy(alpha = 0.2f))) }
         val scrimBrush = remember(backgroundColor) {
             Brush.verticalGradient(
                 0f to backgroundColor.copy(alpha = 0.50f),
@@ -61,7 +59,8 @@ internal fun TopBarBackdrop(
                 shape = RectangleShape,
                 gradient = ProgressiveBlur.Top.copy(curve = 0.25f),
                 blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
-                colors = BlurDefaults.blurColors(blendColors = tint),
+                // 保留单层可读性 scrim，取消额外 20% 色层，避免浅色壁纸泛白。
+                colors = BlurDefaults.blurColors(blendColors = emptyList()),
             )
             .drawWithContent {
                 drawContent()
@@ -97,7 +96,6 @@ internal fun BottomBarBackdrop(
         Modifier
     }
     val background = if (progressiveBackdrop != null) {
-        val tint = remember(backgroundColor) { listOf(BlendColorEntry(backgroundColor.copy(alpha = 0.2f))) }
         val scrimBrush = remember(backgroundColor) {
             Brush.verticalGradient(
                 0f to Color.Transparent,
@@ -115,7 +113,8 @@ internal fun BottomBarBackdrop(
                 shape = RectangleShape,
                 gradient = ProgressiveBlur.Bottom.copy(curve = 0.25f),
                 blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
-                colors = BlurDefaults.blurColors(blendColors = tint),
+                // 保留单层可读性 scrim，取消额外 20% 色层，避免浅色壁纸泛白。
+                colors = BlurDefaults.blurColors(blendColors = emptyList()),
             )
             .drawWithContent {
                 drawContent()

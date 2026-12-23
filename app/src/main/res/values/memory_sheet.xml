@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 内存面板：概览使用率、一键清理、构建/编译进程分组。独立成文件，避免与 strings.xml 的批量改动混在一起。 -->
+<resources>
+  <string name="memory_sheet_percent">%1$d%%</string>
+  <string name="memory_sheet_quick_clean">立即清理</string>
+  <string name="memory_sheet_quick_cleaning">清理中…</string>
+  <string name="memory_sheet_quick_clean_done">已回收 %1$s，结束 %2$d 个编译守护</string>
+  <string name="memory_sheet_quick_clean_failed">清理失败：需要 Root 授权</string>
+  <string name="memory_sheet_pressure_high">内存偏紧</string>
+  <string name="memory_sheet_pressure_note">清理只结束编译守护并回收页缓存，不动前台应用</string>
+  <string name="memory_sheet_build_title">构建与编译进程</string>
+  <string name="memory_sheet_build_count">%1$d 个 · 共 %2$s</string>
+  <string name="memory_sheet_build_kill_all">结束全部编译进程（%1$d 个）</string>
+  <string name="memory_sheet_clean_no_root">清理失败：Eta 没有 Root 授权，请在 KernelSU / Magisk 里给 Eta 放行</string>
+  <string name="memory_sheet_clean_denied">清理失败：su 调用被拒绝（授权可能已被撤销），重新授予后再试</string>
+  <string name="memory_sheet_clean_timeout">清理超时（超过 90 秒已中止），过一会儿再试</string>
+  <string name="memory_sheet_clean_script">清理脚本没有跑完，可能是系统限制了 /proc 访问</string>
+  <string name="memory_sheet_clean_ok_no_cache">已结束 %1$d 个编译守护；系统拒绝回收页缓存（drop_caches 只读）</string>
+  <string name="memory_sheet_clean_ok">已结束 %1$d 个编译守护，丢弃页缓存 %2$d MB</string>
+  <string name="memory_sheet_clean_none">没找到可结束的编译守护（当前没有 Gradle / Kotlin 守护在跑）</string>
+  <string name="memory_sheet_clean_partial">已结束 %1$d 个，另有 %2$d 个杀不掉（权限或 SELinux 限制）</string>
+  <string name="memory_sheet_clean_metric_hint">「已用」按可回收内存算，丢弃页缓存不会让它变小；要降请用行内「释放」结束具体应用</string>
+  <string name="memory_sheet_title">Memory</string>
+  <string name="memory_sheet_used">Used %1$s / total %2$s</string>
+  <string name="memory_sheet_available">Available %1$s</string>
+  <string name="memory_sheet_own_tasks_title">Eta</string>
+  <string name="memory_sheet_own_tasks_count">%1$d</string>
+  <string name="memory_sheet_own_tasks_empty">There is no background task running</string>
+  <string name="memory_sheet_kill">End</string>
+  <string name="memory_sheet_kill_all">All ended (%1$d)</string>
+  <string name="memory_sheet_release">Release</string>
+  <string name="memory_sheet_confirm">Confirm</string>
+  <string name="memory_sheet_cancel">Cancel</string>
+  <string name="memory_sheet_release_hint">Can only be released by user applications</string>
+  <string name="memory_sheet_release_done">Released %1$s</string>
+  <string name="memory_sheet_release_failed">Release failure: %1$s</string>
+  <string name="memory_sheet_swap_line">Memory expansion: used %1$s / total %2$s</string>
+  <string name="memory_sheet_scope_note">Only physical memory is counted here; the system \"running memory\" includes memory expansion into the total, so there is more available there.</string>
+  <string name="memory_sheet_rank_title">占用排行</string>
+  <string name="memory_sheet_rank_empty">No app usage data yet</string>
+</resources>

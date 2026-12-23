@@ -1,4 +1,6 @@
 package io.github.mangi.eta.ui.app
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -48,6 +50,7 @@ import io.github.mangi.eta.ui.components.TopBarBackButton
 import io.github.mangi.eta.ui.components.TopBarBackdrop
 import io.github.mangi.eta.ui.components.TopLayer
 import io.github.mangi.eta.ui.components.captureGlassBackdrop
+import io.github.mangi.eta.ui.components.chatBackdropColor
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.progressiveTopBarBackdrop
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
@@ -135,6 +138,8 @@ internal fun AgentAppShell(
     onOpenCharacter: () -> Unit = {},
     onHomeNewConversationInContext: (() -> Unit)? = null,
     onEditCurrentProject: (() -> Unit)? = null,
+    onOpenChatSearch: (() -> Unit)? = null,
+    selectedModel: io.github.mangi.eta.ui.model.AgentModelOptionUi? = null,
     isDockedPaneExpanded: Boolean = true,
     onToggleDockedPane: (() -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
@@ -160,10 +165,23 @@ internal fun AgentAppShell(
     val pageContent: @Composable () -> Unit = {
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
         val scrollBehavior = if (currentRoute is AppRoute.Home) null else MiuixScrollBehavior()
-        val pageBackdrop = rememberGlassBackdrop()
         val horizontalCutoutSides = LocalHorizontalCutoutSides.current
+        var chatSearchOpener by remember { mutableStateOf<(() -> Unit)?>(null) }
+        val chatBackground = io.github.mangi.eta.ui.app.LocalAppearanceSettings.current.chatBackground
+        val showChatBackground = currentRoute is AppRoute.Home &&
+            chatBackground.type != io.github.mangi.eta.data.model.ChatBackgroundType.NONE
+        val pageBackdrop = rememberGlassBackdrop(chatBackdropColor(showChatBackground, MiuixTheme.colorScheme.surface))
+        io.github.mangi.eta.ui.components.chat.shell.ChatWallpaperHost(
+            settings = chatBackground.takeIf { showChatBackground },
+        ) {
+        val sampledPageBackdrop = io.github.mangi.eta.ui.components.rememberWallpaperCompositeBackdrop(
+            pageBackdrop,
+            io.github.mangi.eta.ui.components.chat.shell.LocalChatWallpaperBackdrop.current,
+        )
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = if (showChatBackground) androidx.compose.ui.graphics.Color.Transparent
+                else top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing.only(
                 WindowInsetsSides.Top + horizontalCutoutSides,
             ),
@@ -173,7 +191,7 @@ internal fun AgentAppShell(
                         route = currentRoute,
                         isCurrentRoute = isCurrentRoute,
                         scrollBehavior = scrollBehavior,
-                        backdrop = pageBackdrop,
+                        backdrop = sampledPageBackdrop,
                         onBack = onBack,
                         onOpenConversationPane = handleToggleConversationPane,
                         isDockedSidebarExpanded = isDockedMode && isDockedPaneExpanded,
@@ -187,11 +205,17 @@ internal fun AgentAppShell(
                         onHomeModelSelected = onHomeModelSelected,
                         onOpenCharacter = onOpenCharacter,
                         onEditCurrentProject = onEditCurrentProject,
+                onOpenChatSearch = chatSearchOpener,
+                selectedModel = homeModelPickerState?.selectedModel,
                     )
                 }
             },
         ) { padding ->
-            CompositionLocalProvider(LocalGlassPageBackdrop provides pageBackdrop) {
+            CompositionLocalProvider(
+                LocalGlassPageBackdrop provides sampledPageBackdrop,
+                io.github.mangi.eta.ui.components.LocalChatSearchRegistrar provides
+                    { opener -> chatSearchOpener = opener },
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -204,6 +228,7 @@ internal fun AgentAppShell(
                     content(padding)
                 }
             }
+        }
         }
     }
 
@@ -275,6 +300,8 @@ private fun AgentTopBar(
     onHomeModelSelected: (String) -> Unit,
     onOpenCharacter: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
+    onOpenChatSearch: (() -> Unit)? = null,
+    selectedModel: io.github.mangi.eta.ui.model.AgentModelOptionUi? = null,
 ) {
     val isHome = route is AppRoute.Home
     if (isHome && homeModelPickerState != null) {
@@ -401,6 +428,8 @@ private fun HomeTopBar(
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
                 onEditCurrentProject = onEditCurrentProject,
+                onOpenChatSearch = onOpenChatSearch,
+                selectedModel = selectedModel,
             )
         }
     }
@@ -414,6 +443,8 @@ private fun TopBarOverflowMenu(
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
+    onOpenChatSearch: (() -> Unit)? = null,
+    selectedModel: io.github.mangi.eta.ui.model.AgentModelOptionUi? = null,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrentRoute) {
@@ -431,6 +462,24 @@ private fun TopBarOverflowMenu(
         if (autoReadEnabled) R.string.speech_disable_auto_read else R.string.speech_enable_auto_read,
     )
     val overlayBackdrop = currentGlassOverlayBackdrop() ?: backdrop
+    // 工具档：只有「全部工具 / 聊天模式」两档，旧值（代码排障、手机操作等）一律归一为全部工具。
+    val toolModelKey = selectedModel?.let { it.providerId to it.modelId }
+    var toolModeChatOnly by remember(toolModelKey) {
+        mutableStateOf(
+            io.github.mangi.eta.agent.model.LocalToolProfileStore
+                .current(toolModelKey?.first, toolModelKey?.second) ==
+                io.github.mangi.eta.agent.model.LocalToolProfile.CHAT,
+        )
+    }
+    fun applyToolMode(chatOnly: Boolean) {
+        io.github.mangi.eta.agent.model.LocalToolProfileStore.save(
+            if (chatOnly) io.github.mangi.eta.agent.model.LocalToolProfile.CHAT
+            else io.github.mangi.eta.agent.model.LocalToolProfile.FULL,
+            toolModelKey?.first,
+            toolModelKey?.second,
+        )
+        toolModeChatOnly = chatOnly
+    }
 
     GlassIconButton(
         onClick = { showMenu = true },
@@ -517,6 +566,29 @@ private fun TopBarOverflowMenu(
                         },
                     )
                 }
+                if (onOpenChatSearch != null) {
+                    GlassPopupItem(
+                        text = stringResource(R.string.menu_chat_search),
+                        icon = Icons.Outlined.Search,
+                        onClick = {
+                            showMenu = false
+                            onOpenChatSearch()
+                        },
+                    )
+                }
+                // 工具档：全部工具 / 聊天模式，二选一，当前档位带选中态。
+                GlassPopupItem(
+                    text = stringResource(R.string.tool_mode_all),
+                    icon = Icons.Outlined.Tune,
+                    selected = !toolModeChatOnly,
+                    onClick = { applyToolMode(chatOnly = false) },
+                )
+                GlassPopupItem(
+                    text = stringResource(R.string.tool_mode_chat),
+                    icon = Icons.Outlined.Reply,
+                    selected = toolModeChatOnly,
+                    onClick = { applyToolMode(chatOnly = true) },
+                )
             }
         }
     }
@@ -538,6 +610,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     )
     is AppRoute.Subagents -> stringResource(R.string.ui_misc_route_subagents)
     is AppRoute.ConversationTitleSettings -> stringResource(R.string.conversation_title_settings_title)
+    is AppRoute.ArmorSettings -> stringResource(R.string.route_armor_prompt)
     is AppRoute.AssistantOverlaySettings -> stringResource(R.string.assistant_overlay_settings_title)
     is AppRoute.Characters -> stringResource(R.string.conversation_dock_characters)
     is AppRoute.CharacterDetail -> stringResource(R.string.ui_misc_route_character_detail)
@@ -547,6 +620,18 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.Permissions -> stringResource(R.string.route_permissions)
     is AppRoute.SystemEnhance -> stringResource(R.string.route_system_enhancements)
     is AppRoute.Settings -> stringResource(R.string.route_settings)
+    is AppRoute.PromptStudio -> stringResource(R.string.prompt_studio_title)
+    is AppRoute.PromptEditor -> stringResource(R.string.prompt_studio_editor_title)
+    is AppRoute.PromptVersions -> stringResource(R.string.prompt_studio_versions_title)
+    is AppRoute.PromptTools -> stringResource(R.string.prompt_studio_tools_title)
+    is AppRoute.PromptPresets -> stringResource(R.string.prompt_preset_title)
+    is AppRoute.PromptSnapshots -> stringResource(R.string.prompt_snapshot_title)
+    is AppRoute.PromptSnapshotDetail -> stringResource(R.string.prompt_snapshot_detail_title)
+    is AppRoute.PromptPresetEditor -> stringResource(R.string.prompt_preset_editor_title)
+    is AppRoute.PromptIntegrity -> stringResource(R.string.prompt_integrity_title)
+    is AppRoute.PromptEffective -> stringResource(R.string.prompt_effective_title)
+    is AppRoute.PromptEffectiveItem -> stringResource(R.string.prompt_effective_title)
+    is AppRoute.PromptToolGroups -> stringResource(R.string.prompt_groups_title)
     is AppRoute.SpeechSettings -> stringResource(R.string.speech_settings_title)
     is AppRoute.SpeechRecognition -> stringResource(R.string.speech_recognition_title)
     is AppRoute.SpeechSynthesis -> stringResource(R.string.speech_synthesis_title)
@@ -562,6 +647,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.CommunityCatalog -> stringResource(R.string.catalog_i18n_title)
     is AppRoute.CommunityCatalogProvider -> stringResource(R.string.catalog_i18n_select_models)
     is AppRoute.McpServers -> stringResource(R.string.route_mcp_servers)
+    is AppRoute.GitHubAccount -> stringResource(R.string.route_github_account)
     is AppRoute.McpServerDetail -> stringResource(R.string.route_mcp_server_detail)
     is AppRoute.McpServerHost -> stringResource(R.string.mcp_host_title)
     is AppRoute.McpServerCalls -> stringResource(R.string.mcp_host_calls)

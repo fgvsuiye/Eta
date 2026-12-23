@@ -23,7 +23,10 @@ internal object AgentRuntimeHistoryReducer {
             return Outcome(state, alreadyApplied = true)
         }
         val validSnapshot = snapshot?.takeIf { it.operationId == runId }
-        val consumedSupplements = maxOf(additions.count { it.role == "user" }, validSnapshot?.consumedSupplementCount ?: 0)
+        // Runtime card results are durable user-role data, not consumed queued steering.
+        val consumedSupplements = maxOf(additions.count {
+            it.role == "user" && !io.github.mangi.eta.agent.model.GrillingConsensusHistory.isLocalResult(it.messageId)
+        }, validSnapshot?.consumedSupplementCount ?: 0)
         val pendingSupplements = if (!retainPendingSupplements) emptyList() else state.messages.filterIsInstance<UserMessageUi>()
             .filter { it.id.startsWith("user-$runId-supplement-") }
             .sortedBy { it.id.substringAfterLast('-').toIntOrNull() ?: 0 }

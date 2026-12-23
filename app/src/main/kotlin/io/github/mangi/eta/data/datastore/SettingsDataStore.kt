@@ -1,5 +1,6 @@
 package io.github.mangi.eta.data.datastore
 
+import kotlinx.serialization.encodeToString
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -177,6 +178,10 @@ internal object SettingsDataStore {
         booleanPreferencesKey("appearance_progressive_blur_enabled")
     private val APPEARANCE_SWIPE_DISMISS_ENABLED =
         booleanPreferencesKey("appearance_swipe_dismiss_enabled")
+    /** 聊天背景整块设置存 JSON：字段多且会继续扩展，逐字段拆 key 维护成本高。 */
+    private val APPEARANCE_CHAT_BACKGROUND =
+        stringPreferencesKey("appearance_chat_background_json")
+
     private val APPEARANCE_PREDICTIVE_BACK_ENABLED =
         booleanPreferencesKey("appearance_predictive_back_enabled")
     private val APPEARANCE_DENSITY_SCALE =
@@ -372,6 +377,16 @@ internal object SettingsDataStore {
             this[STARTUP_CONVERSATION_MODE],
         ),
         appearance = AppearanceSettings(
+            chatBackground = this[APPEARANCE_CHAT_BACKGROUND]
+                ?.let { raw ->
+                    runCatching {
+                        chatBackgroundJson.decodeFromString(
+                            io.github.mangi.eta.data.model.ChatBackgroundSettings.serializer(),
+                            raw,
+                        )
+                    }.getOrNull()
+                }
+                ?: io.github.mangi.eta.data.model.ChatBackgroundSettings(),
             themeMode = AppearanceThemeMode.fromPersistedValue(this[APPEARANCE_THEME_MODE]),
             monetEnabled = this[APPEARANCE_MONET_ENABLED] ?: false,
             paletteStyle = AppearancePaletteStyle.fromPersistedValue(this[APPEARANCE_PALETTE_STYLE]),
@@ -386,6 +401,12 @@ internal object SettingsDataStore {
         ),
     )
 
+    private val chatBackgroundJson = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+    }
+
     private fun MutablePreferences.putAppearance(settings: AppearanceSettings) {
         this[APPEARANCE_THEME_MODE] = settings.themeMode.persistedValue
         this[APPEARANCE_MONET_ENABLED] = settings.monetEnabled
@@ -395,6 +416,10 @@ internal object SettingsDataStore {
         this[APPEARANCE_PROGRESSIVE_BLUR_ENABLED] = settings.progressiveBlurEnabled
         this[APPEARANCE_SWIPE_DISMISS_ENABLED] = settings.swipeDismissEnabled
         this[APPEARANCE_PREDICTIVE_BACK_ENABLED] = settings.predictiveBackEnabled
+        this[APPEARANCE_CHAT_BACKGROUND] = chatBackgroundJson.encodeToString(
+            io.github.mangi.eta.data.model.ChatBackgroundSettings.serializer(),
+            settings.chatBackground,
+        )
         this[APPEARANCE_DENSITY_SCALE] = normalizeAppearanceDensityScale(settings.densityScale)
     }
 }

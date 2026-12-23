@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="tool_access_title">Tools and Skills</string>
+  <string name="tool_access_single_group_summary">%1$d of %2$d enabled</string>
+  <string name="tool_access_summary">MCP %1$d/%2$d · Skill %3$d/%4$d</string>
+  <string name="tool_access_mcp_section">MCP server</string>
+  <string name="tool_access_skill_section">Skills</string>
+  <string name="tool_access_effect_note">The changes will take effect from the next round of dialogue.</string>
+  <string name="tool_access_empty">There are no tools or skills that can be switched on or off yet</string>
+  <string name="tool_access_mcp_chip">MCP %1$d/%2$d</string>
+  <string name="tool_access_mcp_chip_off">MCP OFF</string>
+  <string name="tool_access_skill_chip">Skill %1$d</string>
+  <string name="tool_access_mcp_chip_plain">MCP</string>
+  <string name="tool_access_skill_chip_plain">Skills</string>
+  <string name="tool_access_tool_count">%1$d/%2$d tools</string>
+</resources>

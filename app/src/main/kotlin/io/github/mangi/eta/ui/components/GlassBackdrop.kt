@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +25,10 @@ import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+// Miuix 会把采样层的底色一起画到屏幕上。壁纸上方的页面和列表必须保留透明像素。
+internal fun chatBackdropColor(hasWallpaper: Boolean, surface: Color): Color =
+    if (hasWallpaper) Color.Transparent else surface
+
 @Composable
 internal fun rememberGlassBackdrop(
     containerColor: Color = MiuixTheme.colorScheme.surface,
@@ -34,6 +39,53 @@ internal fun rememberGlassBackdrop(
 
 internal fun Modifier.captureGlassBackdrop(backdrop: LayerBackdrop?): Modifier =
     if (backdrop == null) this else layerBackdrop(backdrop)
+
+/**
+ * 仅在消费者请求的区域补齐底色、壁纸和透明前景。屏幕上的原始前景仍保持透明，
+ * 不新增整屏录制层，也不让壁纸捕获包含自身的祖先。
+ *
+ * rc06 的 drawBackdrop 在同一外层采样层中顺序绘制，layerBlock 用于坐标逆变换；
+ * progressiveTextureBlur / textureBlur 会在这次完整合成之后统一应用滤镜。
+ */
+internal class WallpaperCompositeBackdrop(
+    private val foreground: Backdrop,
+    private val wallpaper: Backdrop,
+    private val background: Color,
+) : Backdrop by foreground {
+    // 合成背景覆盖整张壁纸，不能被局部列表边界提前截断模糊扩展采样。
+    override val backdropCoordinates: LayoutCoordinates?
+        get() = wallpaper.backdropCoordinates ?: foreground.backdropCoordinates
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+        downscaleFactor: Float,
+    ) {
+        drawRect(background.copy(alpha = 1f))
+        with(wallpaper) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+        with(foreground) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+    }
+}
+
+internal fun wallpaperCompositeBackdrop(
+    foreground: Backdrop?,
+    wallpaper: Backdrop?,
+    background: Color,
+): Backdrop? = when {
+    foreground == null -> null
+    wallpaper == null || wallpaper === foreground -> foreground
+    else -> WallpaperCompositeBackdrop(foreground, wallpaper, background)
+}
+
+@Composable
+internal fun rememberWallpaperCompositeBackdrop(
+    foreground: Backdrop?,
+    wallpaper: Backdrop?,
+    background: Color = MiuixTheme.colorScheme.background,
+): Backdrop? = remember(foreground, wallpaper, background) {
+    wallpaperCompositeBackdrop(foreground, wallpaper, background)
+}
 
 /**
  * 按需录制根场景的 Backdrop 代理：仅当弹窗、底部抽屉或气泡菜单实际采样时才将根容器

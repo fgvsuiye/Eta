@@ -67,6 +67,13 @@ internal fun buildToolsState(context: Context): AgentToolsUiState =
                 ),
             ),
             ToolGroupUi(
+                id = "runtime_inspect",
+                title = context.getString(R.string.tool_runtime_inspect_group),
+                tools = listOf(
+                    ToolItemUi("runtime_inspect", context.getString(R.string.tool_runtime_inspect_name), context.getString(R.string.tool_runtime_inspect_summary)),
+                ),
+            ),
+            ToolGroupUi(
                 id = "personal_data",
                 title = context.getString(R.string.state_direct_access_to_personal_data_387d7b),
                 tools = listOf(

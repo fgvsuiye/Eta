@@ -227,6 +227,28 @@ internal class AgentTraceFormatter {
             listOfNotNull(action, host).joinToString(" · ")
         }.getOrElse { AppStrings.get(R.string.trace_arg_browser_action, "浏览器操作") }
 
+    private fun summarizeTaskListArguments(argumentsJson: String): String {
+        val base = AppStrings.get(R.string.tool_update_task_list, "更新任务清单")
+        val snap = io.github.mangi.eta.agent.tasklist.TaskListSnapshot.fromArgumentsJson(argumentsJson)
+            ?: return base
+        return if (snap.title.isNullOrBlank()) {
+            "$base · ${snap.completedCount}/${snap.totalCount}"
+        } else {
+            "$base · ${snap.title} (${snap.completedCount}/${snap.totalCount})"
+        }
+    }
+
+    private fun summarizeTaskListResult(json: org.json.JSONObject): String {
+        val completed = json.optInt("completed", 0)
+        val total = json.optInt("total", 0)
+        val current = json.optString("current").trim()
+        return when {
+            total <= 0 -> AppStrings.get(R.string.trace_res_done, "完成")
+            current.isNotEmpty() -> "$completed/$total · $current"
+            else -> "$completed/$total"
+        }
+    }
+
     private fun summarizeFetchArguments(argumentsJson: String): String = runCatching {
         val arguments = JSONObject(argumentsJson)
         val label = if (arguments.has("document_id")) {

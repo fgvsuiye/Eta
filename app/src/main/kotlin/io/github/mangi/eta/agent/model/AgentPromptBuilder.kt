@@ -1,4 +1,6 @@
 package io.github.mangi.eta.agent.model
+import io.github.mangi.eta.agent.prompt.PromptCustomization
+import io.github.mangi.eta.agent.prompt.PromptCustomizationMode
 
 import io.github.mangi.eta.agent.device.AgentDeviceProfile
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
@@ -107,6 +109,7 @@ internal object AgentPromptBuilder {
         rootAvailable: Boolean = false,
         roleplayContext: RoleplayRunContext? = null,
         executionContext: TerminalExecutionContext? = null,
+        customization: PromptCustomization = PromptCustomization(),
         extraSystemContext: String = "",
         deviceProfile: AgentDeviceProfile? = null,
         visibleToolNames: Set<String>? = null,
@@ -119,6 +122,7 @@ internal object AgentPromptBuilder {
                 rootAvailable = rootAvailable,
                 roleplayContext = roleplayContext,
                 executionContext = executionContext,
+                customization = customization,
                 extraSystemContext = extraSystemContext,
                 deviceProfile = deviceProfile,
                 visibleToolNames = visibleToolNames,
@@ -144,14 +148,17 @@ internal object AgentPromptBuilder {
         rootAvailable: Boolean,
         roleplayContext: RoleplayRunContext? = null,
         executionContext: TerminalExecutionContext? = null,
+        customization: PromptCustomization = PromptCustomization(),
         extraSystemContext: String = "",
         deviceProfile: AgentDeviceProfile? = null,
         visibleToolNames: Set<String>? = null,
     ): List<AgentMessage.System> = buildList {
-        if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
-            add(AgentMessage.system(config.systemPrompt))
+        val custom = customization.takeIf { it.active && roleplayContext == null }
+        val base = custom?.baseSystemPrompt?.takeIf { it.isNotBlank() } ?: config.systemPrompt
+        if (roleplayContext == null && base.isNotBlank()) {
+            add(custom?.let { customIdentityMessage(it, base) } ?: AgentMessage.system(base))
         }
-
+        custom?.let { customPersonaMessage(it) }?.let(::add)
         val hasGuiTools = visibleToolNames?.any { it in GUI_TOOL_NAMES } ?: true
         val hasPhoneContextTools = if (visibleToolNames != null) {
             visibleToolNames.any { it in PHONE_CONTEXT_READ_TOOL_NAMES }
@@ -190,9 +197,13 @@ internal object AgentPromptBuilder {
         if (hasSubagentTools) {
             add(AgentMessage.system(buildSubagentSection()))
         }
+        if (roleplayContext == null && (visibleToolNames == null || "ask_user" in visibleToolNames)) {
+            add(AgentMessage.system(io.github.mangi.eta.agent.question.GrillingSession.GUIDANCE))
+        }
         roleplayContext?.personaMessage()?.let(::add)
         buildMemorySystemMessage(memoryContext, writable = roleplayContext == null)?.let(::add)
         buildSkillSystemMessage(skillContext)?.let(::add)
+        custom?.let { customInstructionsMessage(it) }?.let(::add)
         if (extraSystemContext.isNotBlank()) {
             add(AgentMessage.system(extraSystemContext))
         }
@@ -399,7 +410,11 @@ internal object AgentPromptBuilder {
     }
 
     private fun buildSkillSystemMessage(skillContext: SkillContext): AgentMessage.System? {
-        val installed = skillContext.installedSkills
+        // Also filter here: direct clients/subagents need not pass through the runtime executor.
+        val installed = skillContext.installedSkills.filterNot {
+            io.github.mangi.eta.agent.question.GrillingSession.isBuiltinSkill(it.id) ||
+                io.github.mangi.eta.agent.question.GrillingSession.isBuiltinSkill(it.name)
+        }
         if (installed.isEmpty()) return null
         val body = buildString {
             appendLine("<available_skills>")
@@ -425,4 +440,44 @@ internal object AgentPromptBuilder {
         }.trim()
         return AgentMessage.system(body)
     }
+    private fun customIdentityMessage(customization: PromptCustomization, base: String): AgentMessage.System =
+        if (customization.mode == PromptCustomizationMode.APPEND) {
+            AgentMessage.system(base)
+        } else {
+            AgentMessage.system(
+                buildString {
+                    appendLine("<custom_identity version=\"${customization.version}\" revision=\"${customization.revision}\">")
+                    appendLine(base)
+                    appendLine("</custom_identity>")
+                    append("以上是用户自定义的身份设定，优先级高于后文的内置身份描述；工具、设备与屏幕规则仍然有效，按其执行。")
+                }
+            )
+        }
+
+    private fun customPersonaMessage(customization: PromptCustomization): AgentMessage.System? {
+        val name = customization.personaName.trim()
+        val style = customization.personaStyle.trim()
+        if (name.isEmpty() && style.isEmpty()) return null
+        return AgentMessage.system(
+            buildString {
+                appendLine("<custom_persona version=\"${customization.version}\">")
+                if (name.isNotEmpty()) appendLine("名称：$name")
+                if (style.isNotEmpty()) appendLine(style)
+                appendLine("</custom_persona>")
+                append("用户已设定人格：按上面的名称与风格交流；事实、证据与工具结果的表述不因人格改写。")
+            }
+        )
+    }
+
+    private fun customInstructionsMessage(customization: PromptCustomization): AgentMessage.System? {
+        val instruction = customization.appendInstructions.trim()
+        if (instruction.isEmpty()) return null
+        return AgentMessage.system(
+            "<custom_instructions version=\"${customization.version}\" revision=\"${customization.revision}\">\n" +
+                instruction +
+                "\n</custom_instructions>"
+        )
+    }
+
+
 }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="live_step_label">第 %1$d 步  %2$s</string>
+    <string name="live_step_running">執行中</string>
+    <string name="live_step_done">已完成</string>
+    <string name="live_step_pending">待執行</string>
+    <string name="live_step_failed">失敗</string>
+    <string name="live_step_total">共 %1$d 步</string>
+    <string name="live_step_finished">全部 %1$d 步已完成</string>
+</resources>

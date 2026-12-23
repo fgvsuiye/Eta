@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.tool
 
+import io.github.mangi.eta.agent.question.GrillingSession
 import io.github.mangi.eta.agent.skill.GitHubSkillInspection
 import io.github.mangi.eta.agent.skill.GitHubSkillRepository
 import io.github.mangi.eta.agent.skill.GitHubSkillRepositoryParser
@@ -55,6 +56,10 @@ internal class AgentSkillTools(
         val limit = args.optInt("limit", 50).coerceIn(1, 200)
         val entries = indexService.listInstalledSkills()
             .filter { entry -> SkillCompatibilityChecker.evaluate(entry).available }
+            .filterNot { entry ->
+                io.github.mangi.eta.agent.question.GrillingSession.isBuiltinSkill(entry.id) ||
+                    io.github.mangi.eta.agent.question.GrillingSession.isBuiltinSkill(entry.name)
+            }
             .filter { entry -> isVisibleInCurrentRun(entry.id) }
             .filter { entry ->
                 if (query.isBlank()) true
@@ -90,6 +95,7 @@ internal class AgentSkillTools(
     }
 
     fun read(args: JSONObject): String {
+        if (GrillingSession.isBuiltinSkill(args.optString("skillId"))) return builtinInterviewResult()
         if (skillTreeMutationUncertain.get()) return nextTurnRequired("Skill 树")
         val indexService = skillIndexService
             ?: return errorResult("SKILLS_UNAVAILABLE", "技能服务未初始化")
@@ -100,6 +106,9 @@ internal class AgentSkillTools(
         val maxChars = args.optInt("maxChars", 16_000).coerceIn(512, 64_000)
         val entry = indexService.findInstalledSkill(skillId)
             ?: return errorResult("NOT_FOUND", "未找到 skill：$skillId")
+        if (GrillingSession.isBuiltinSkill(entry.id) || GrillingSession.isBuiltinSkill(entry.name)) {
+            return builtinInterviewResult()
+        }
         if (!isVisibleInCurrentRun(entry.id)) return nextTurnRequired(entry.id)
         val compat = SkillCompatibilityChecker.evaluate(entry)
         if (!compat.available) return errorResult("INCOMPATIBLE", compat.reason ?: "当前环境不可用")
@@ -129,7 +138,12 @@ internal class AgentSkillTools(
             .toString()
     }
 
+    private fun builtinInterviewResult(): String = JSONObject()
+        .put("ok", true).put("builtin", true).put("id", "grilling")
+        .put("content", GrillingSession.GUIDANCE).toString()
+
     fun readResource(args: JSONObject): String {
+        if (GrillingSession.isBuiltinSkill(args.optString("skillId"))) return builtinInterviewResult()
         if (skillTreeMutationUncertain.get()) return nextTurnRequired("Skill 树")
         val indexService = skillIndexService
             ?: return errorResult("SKILLS_UNAVAILABLE", "技能服务未初始化")
@@ -140,6 +154,9 @@ internal class AgentSkillTools(
         val maxChars = args.optInt("maxChars", 16_000).coerceIn(512, 64_000)
         val entry = indexService.findInstalledSkill(skillId)
             ?: return errorResult("NOT_FOUND", "未找到已启用 Skill：$skillId")
+        if (GrillingSession.isBuiltinSkill(entry.id) || GrillingSession.isBuiltinSkill(entry.name)) {
+            return builtinInterviewResult()
+        }
         if (!isVisibleInCurrentRun(entry.id)) return nextTurnRequired(entry.id)
         val compatibility = SkillCompatibilityChecker.evaluate(entry)
         if (!compatibility.available) {

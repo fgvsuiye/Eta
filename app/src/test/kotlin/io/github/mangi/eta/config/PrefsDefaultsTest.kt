@@ -21,6 +21,7 @@ class PrefsDefaultsTest {
                 Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS to true,
                 Prefs.Keys.AGENT_DEVICE_SENSITIVE_READ_TOOLS to true,
                 Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS to true,
+                Prefs.Keys.AGENT_RUNTIME_INSPECT to true,
                 Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED to true,
                 Prefs.Keys.AGENT_SUBAGENT_ENABLED to true,
                 Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED to true,
@@ -42,6 +43,7 @@ class PrefsDefaultsTest {
                 Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS,
                 Prefs.Keys.AGENT_DEVICE_SENSITIVE_READ_TOOLS,
                 Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS,
+                Prefs.Keys.AGENT_RUNTIME_INSPECT,
                 Prefs.Keys.AGENT_AUTO_COMPACTION_ENABLED,
                 Prefs.Keys.AGENT_SUBAGENT_ENABLED,
                 Prefs.Keys.AGENT_VIRTUAL_DISPLAY_ENABLED,
@@ -61,6 +63,27 @@ class PrefsDefaultsTest {
         assertEquals(ReasoningEffort.LOW, Prefs.defaultReasoningEffort(stringPreferences("low")))
         assertEquals(ReasoningEffort.HIGH, Prefs.defaultReasoningEffort(stringPreferences("HIGH")))
         assertEquals(ReasoningEffort.MAX, Prefs.defaultReasoningEffort(stringPreferences("max")))
+    }
+
+    @Test
+    fun runtimeInspectDefaultsToViewTreeAndAllowsAdvancedHeapMode() {
+        var advanced = false
+        val prefs = Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(SharedPreferences::class.java),
+        ) { _, method, arguments ->
+            when (method.name) {
+                "getBoolean" -> {
+                    assertEquals(Prefs.Keys.AGENT_RUNTIME_INSPECT_ADVANCED, arguments?.get(0))
+                    advanced
+                }
+                else -> throw AssertionError(method.name)
+            }
+        } as SharedPreferences
+        assertFalse(Prefs.runtimeInspectAdvanced(null))
+        assertFalse(Prefs.runtimeInspectAdvanced(prefs))
+        advanced = true
+        assertEquals(true, Prefs.runtimeInspectAdvanced(prefs))
     }
 
     private fun stringPreferences(value: String?): SharedPreferences =

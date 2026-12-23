@@ -6,6 +6,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentChatScrollPolicyTest {
+    @Test fun blurredTopBarKeepsNormalChatUnderlay() {
+        assertTrue(shouldDrawChatUnderTopBar(true, false, false))
+    }
+
+    @Test fun opaqueTopBarKeepsChatBelowIt() {
+        for (overlay in listOf(true, false)) {
+            for (searchOpen in listOf(true, false)) {
+                assertFalse(shouldDrawChatUnderTopBar(false, overlay, searchOpen))
+            }
+        }
+    }
+
+    @Test fun searchAndAssistantOverlayNeverDrawUnderTopBar() {
+        for (blur in listOf(true, false)) {
+            assertFalse(shouldDrawChatUnderTopBar(blur, false, true))
+            for (searchOpen in listOf(true, false)) {
+                assertFalse(shouldDrawChatUnderTopBar(blur, true, searchOpen))
+            }
+        }
+    }
+
+    @Test fun shrinkingChatPinsOnlyWhenFollowingAndOverflowing() {
+        assertTrue(shouldPinChatResize(1200, 1030, true, true))
+        assertFalse(shouldPinChatResize(1200, 1030, false, true))
+        assertFalse(shouldPinChatResize(1200, 1030, true, false))
+    }
+
+    @Test fun ordinaryFramesAndKeyboardDismissalDoNotRequestScrolling() {
+        assertFalse(shouldPinChatResize(0, 1200, true, true))
+        assertFalse(shouldPinChatResize(1200, 1200, true, true))
+        assertFalse(shouldPinChatResize(800, 1200, true, true))
+        assertFalse(shouldPinChatResize(800, 0, true, true))
+    }
+
     @Test
     fun networkCompletionKeepsFollowingUntilRenderedTailSettles() {
         assertTrue(

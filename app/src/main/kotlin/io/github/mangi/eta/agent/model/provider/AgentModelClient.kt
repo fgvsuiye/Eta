@@ -1,6 +1,11 @@
 package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.prompt.AgentToolPolicyStore
+import io.github.mangi.eta.agent.model.AgentToolDirectory
+import io.github.mangi.eta.agent.model.AgentToolSchemaCompactor
+import io.github.mangi.eta.agent.model.LocalToolProfileStore
+import io.github.mangi.eta.agent.prompt.PromptCustomizationStore
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.device.AgentDeviceProfile
@@ -136,13 +141,21 @@ internal object AgentModelClient {
         onForkHistoryProviderReady: ((() -> List<ConversationMessage>) -> Unit)? = null,
         onContextSnapshot: (AgentContextSnapshot) -> Unit = {},
         onTranscript: (List<ConversationMessage>) -> Unit = {},
+        restrictedToolNames: Set<String>? = null,
+        grilling: io.github.mangi.eta.agent.question.GrillingSession? = null,
         onEvent: (AgentEvent) -> Unit = {}
     ): ModelResponse.Text {
         config.validate()
+        // 自定义提示词与工具白名单是正式配置：每次 run 开始读一次，避免轮内改动让前缀反复失效。
+        val customization = PromptCustomizationStore.load()
+        val toolPolicy = AgentToolPolicyStore.load()
         val initialCapabilities = capabilitiesProvider()
         fun toolsFor(capabilities: AgentToolCapabilities): List<AgentToolDefinition> {
             if (rewriteReply) return emptyList()
-            val tools = AgentToolCatalog.build(
+            val tools = AgentToolDirectory.build(
+                policy = toolPolicy,
+                localProfile = LocalToolProfileStore.current(config.providerId, config.model),
+                additionalTools = additionalTools,
                 terminalTools = config.terminalTools,
                 browserTools = config.browserTools,
                 deviceDirectTools = config.deviceDirectTools,
@@ -152,19 +165,21 @@ internal object AgentModelClient {
                 skillGitHubInstall = true,
                 memoryTools = memoryContext.enabled,
                 memoryWritable = roleplayContext == null,
+                runtimeInspect = Prefs.isEnabled(Prefs.Keys.AGENT_RUNTIME_INSPECT),
                 capabilities = capabilities,
                 localWebSearch = !config.usesHostedWebSearch,
                 disabledTools = Prefs.disabledTools(),
             )
-            for (index in 0 until additionalTools.length()) {
-                tools.put(additionalTools.opt(index))
-            }
             val filtered = toolFilter?.invoke(tools) ?: tools
             return AgentToolDefinition.fromJsonArray(filtered)
         }
         val tools = toolsFor(initialCapabilities)
+        check(grilling?.active != true || tools.any { it.name == "ask_user" }) {
+            "内置访谈需要 ask_user；请启用该工具并使用支持工具的模式，或发送“跳过访谈”。"
+        }
         val initialVisibleToolNames = if (rewriteReply) emptySet() else tools.mapTo(mutableSetOf()) { it.name }
         val initialSystemMessages = AgentPromptBuilder.buildSystemMessages(
+            customization = customization,
             config = config,
             skillContext = skillContext,
             memoryContext = memoryContext,
@@ -227,6 +242,7 @@ internal object AgentModelClient {
                     capabilities.rootAvailable,
                     roleplayContext,
                     executionContext,
+                    customization,
                     extraSystemContext,
                     deviceProfile = deviceProfile,
                     visibleToolNames = visibleNames,
@@ -265,10 +281,16 @@ internal object AgentModelClient {
                 if (unavailable == null) {
                     toolExecutor.execute(call)
                 } else {
-                    ToolResult(
-                        JSONObject().put("ok", false).put("code", unavailable)
-                            .put("message", "该工具当前不可用（$unavailable），本次未执行").toString(),
-                    )
+                    val unavailable = AgentToolRequirements.find(call.name)
+                        ?.let { capabilitiesProvider().unavailableCode(call.name) }
+                    if (unavailable == null) {
+                        toolExecutor.execute(call)
+                    } else {
+                        ToolResult(
+                            JSONObject().put("ok", false).put("code", unavailable)
+                                .put("message", "该工具当前不可用（$unavailable），本次未执行").toString(),
+                        )
+                    }
                 }
             },
             runController = runController,
@@ -277,6 +299,7 @@ internal object AgentModelClient {
             purpose = if (rewriteReply) ProviderRequestPurpose.REPLY_REWRITE else ProviderRequestPurpose.CHAT,
             roleplayContext = roleplayContext,
             initialSupplementIndex = initialSupplementIndex,
+            grilling = grilling,
             toolsForRound = ::toolsForRound,
             maxRounds = maxRounds,
             repeatToolBreakerEnabled = repeatToolBreakerEnabled,

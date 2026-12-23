@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="tool_access_title">工具與技能</string>
+  <string name="tool_access_single_group_summary">已啟用 %1$d/%2$d</string>
+  <string name="tool_access_summary">MCP %1$d/%2$d · 技能 %3$d/%4$d</string>
+  <string name="tool_access_mcp_section">MCP 服務器</string>
+  <string name="tool_access_skill_section">技能</string>
+  <string name="tool_access_effect_note">改動從下一輪對話開始生效</string>
+  <string name="tool_access_empty">還沒有可開關的工具或技能</string>
+  <string name="tool_access_mcp_chip">MCP %1$d/%2$d</string>
+  <string name="tool_access_mcp_chip_off">MCP 關</string>
+  <string name="tool_access_skill_chip">技能 %1$d</string>
+  <string name="tool_access_mcp_chip_plain">MCP</string>
+  <string name="tool_access_skill_chip_plain">技能</string>
+  <string name="tool_access_tool_count">%1$d/%2$d 個工具</string>
+</resources>

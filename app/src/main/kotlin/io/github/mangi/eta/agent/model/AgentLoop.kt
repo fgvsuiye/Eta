@@ -55,6 +55,7 @@ internal class AgentLoop(
     private val purpose: ProviderRequestPurpose = ProviderRequestPurpose.CHAT,
     private val roleplayContext: RoleplayRunContext? = null,
     initialSupplementIndex: Int = 0,
+    private val grilling: io.github.mangi.eta.agent.question.GrillingSession? = null,
     private val maxRounds: Int? = null,
     private val repeatToolBreakerEnabled: Boolean = false,
     subagentsDigestProvider: (() -> String)? = null,
@@ -483,6 +484,34 @@ internal class AgentLoop(
 
             publishTranscript()
 
+            // Runtime owns this card, but not a model tool call. Preserve provider-signed history
+            // exactly; only append a durable user supplement with the validated card result.
+            if (purpose.allowsTools && forcedWrapUpReason == null &&
+                providerResponse.stopReason == AssistantStopReason.END_TURN && grilling?.needsConsensus == true) {
+                if (appendPendingSteeringMessage()) {
+                    round += 1
+                    continue
+                }
+                val summary = assistantMessage.textContent.trim()
+                if (summary.isNotBlank() && summary != "null") {
+                    val call = AgentModelClient.ToolCall(
+                        id = "grilling-consensus-$operationId-$round",
+                        name = "ask_user",
+                        argumentsJson = io.github.mangi.eta.agent.question.GrillingQuestionProtocol.consensusArguments(summary),
+                        round = round,
+                    )
+                    grilling.beginConsensus(call.id)
+                    val outcome = executeTool(round, call, acceptQuestionResult = false)
+                    // Also handles an availability rejection before executeTool reaches the executor.
+                    io.github.mangi.eta.agent.question.GrillingQuestionProtocol.accept(grilling, call.id, outcome.result.content)
+                    appendMessage(GrillingConsensusHistory.message(operationId, round, grilling.phase, outcome.result.content))
+                    context.userAppended(isSupplement = false)
+                    publishTranscript()
+                    round += 1
+                    continue
+                }
+            }
+
             // assistant 已自然结束时再检查 steering。这样补充消息不会丢掉刚完成的回答。
             if (purpose.allowsTools && forcedWrapUpReason == null && appendPendingSteeringOrSeal()) {
                 round += 1
@@ -637,12 +666,15 @@ internal class AgentLoop(
     private fun steeringPrompt(supplement: String): String =
         "用户补充指令：$supplement\n\n请基于当前任务上下文继续执行，不要从头重复已经完成或已经验证过的操作。"
 
-    private fun steeringMessage(supplement: String): AgentMessage.User =
-        AgentMessage.userText(
-            text = steeringPrompt(supplement),
+    private fun steeringMessage(supplement: String): AgentMessage.User {
+        grilling?.userMessage(supplement)
+        val state = grilling?.phase?.let { "\n内置访谈运行时状态：${it.name}。" }.orEmpty()
+        return AgentMessage.userText(
+            text = steeringPrompt(supplement) + state,
             messageId = "user-$operationId-supplement-${++supplementIndex}",
             origin = AgentUserTurnOrigin.STEERING,
         )
+    }
 
     private fun wrapUpReminderMessage(round: Int, text: String): AgentMessage.User =
         AgentMessage.userText(
@@ -676,6 +708,14 @@ internal class AgentLoop(
             }
         }
 
+        if (toolCalls.size > 1 && toolCalls.any { it.name == "ask_user" }) {
+            return toolCalls.map { call -> rejectedToolOutcome(round, call, "QUESTION_BATCH_CONFLICT",
+                "本批未执行。请先查证事实，再单独调用一次 ask_user，将问题合并在 questions 中。") }
+        }
+        if (grilling != null && toolCalls.any { !grilling.allowsTool(it.name, it.argumentsJson) }) {
+            return toolCalls.map { call -> rejectedToolOutcome(round, call, "GRILLING_CONSENSUS_REQUIRED",
+                "访谈共识尚未确认或本轮已失去所有权，本批未执行。请先只读查证和提问；返回共识摘要后运行时会自动显示确认卡。暂停时仅总结停止。") }
+        }
         val outcomes = mutableListOf<ToolOutcome>()
         var index = 0
         while (index < toolCalls.size) {
@@ -770,8 +810,12 @@ internal class AgentLoop(
     private fun executeTool(
         round: Int,
         toolCall: AgentModelClient.ToolCall,
+        acceptQuestionResult: Boolean = true,
     ): ToolOutcome {
         runController.throwIfCancelled()
+        if (grilling != null && !grilling.allowsTool(toolCall.name, toolCall.argumentsJson)) {
+            return rejectedToolOutcome(round, toolCall, "GRILLING_CONSENSUS_REQUIRED", "访谈未确认或本轮所有权已失效，未执行。")
+        }
         if (toolCall.name !in availableToolNames) {
             return rejectedToolOutcome(
                 round = round,
@@ -806,6 +850,9 @@ internal class AgentLoop(
         }
         turnMetrics.recordToolMs((monotonicNowMs() - toolStartMs).coerceAtLeast(0L))
 
+        if (acceptQuestionResult && roundCall.name == "ask_user" && grilling != null) {
+            io.github.mangi.eta.agent.question.GrillingQuestionProtocol.accept(grilling, roundCall.id, result.content)
+        }
         emitToolFinished(round, roundCall, result)
         val updatedUsage = turnMetrics.snapshot()
         if (!updatedUsage.isEmpty) {

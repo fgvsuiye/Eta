@@ -156,10 +156,22 @@ internal object RootAccess {
         }.also { probeJob = it }
     }
 
-    private fun suExists(): Boolean = System.getenv("PATH").orEmpty()
+    private fun suExists(): Boolean = SU_SEARCH_PATHS.any { path ->
+        File(path, "su").let { it.isFile && it.canExecute() }
+    } || System.getenv("PATH").orEmpty()
         .split(File.pathSeparatorChar)
         .filter(String::isNotBlank)
         .any { path -> File(path, "su").let { it.isFile && it.canExecute() } }
+
+    /** KernelSU / Magisk / APatch 的 su 都不在 App 进程的 PATH 里，按已知路径兜底。 */
+    private val SU_SEARCH_PATHS = listOf(
+        "/data/adb/ksu/bin",
+        "/data/adb/magisk",
+        "/data/adb/ap/bin",
+        "/system/bin",
+        "/system/xbin",
+        "/debug_ramdisk",
+    )
 }
 
 internal fun shouldRequestRoot(explicit: Boolean, attempted: Boolean, wasGranted: Boolean): Boolean =

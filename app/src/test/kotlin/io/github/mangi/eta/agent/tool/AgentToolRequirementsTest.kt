@@ -81,6 +81,8 @@ class AgentToolRequirementsTest {
         assertTrue(AgentToolRequirements.rootDenied("press_key", JSONObject().put("button", "PASTE"), false))
         assertTrue(AgentToolRequirements.rootDenied("set_setting", JSONObject(), false))
         assertFalse(AgentToolRequirements.rootDenied("set_setting", JSONObject(), true))
+        assertTrue(AgentToolRequirements.rootDenied("runtime_inspect", JSONObject().put("action", "status"), false))
+        assertFalse(AgentToolRequirements.rootDenied("runtime_inspect", JSONObject().put("action", "status"), true))
     }
 
     @Test

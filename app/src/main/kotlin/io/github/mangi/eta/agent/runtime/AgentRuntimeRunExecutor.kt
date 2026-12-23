@@ -25,6 +25,9 @@ import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskToolExecutor
+import io.github.mangi.eta.agent.question.LiveQuestions
+import io.github.mangi.eta.agent.question.GrillingSession
+import io.github.mangi.eta.agent.question.GrillingStateStore
 import io.github.mangi.eta.agent.subagent.AgentSubagentToolCatalog
 import io.github.mangi.eta.agent.subagent.SubagentExecutor
 import io.github.mangi.eta.agent.subagent.SubagentSessionStore
@@ -105,6 +108,7 @@ internal class AgentRuntimeRunExecutor(
         var response: AgentModelClient.ModelResponse.Text? = null
         var cancelled = false
         var checkpointRecorder: AgentRunCheckpointRecorder? = null
+        var grilling: GrillingSession? = null
         val timing = AgentRunTiming(AndroidAgentLogger)
 
         // 失败清理需要在 try 外拿到会话 id。
@@ -130,7 +134,8 @@ internal class AgentRuntimeRunExecutor(
             )
             val skillContext = SkillContext(
                 installedSkills = skillIndexService.listInstalledSkills()
-                    .filter { SkillCompatibilityChecker.evaluate(it).available },
+                    .filter { SkillCompatibilityChecker.evaluate(it).available }
+                    .filterNot { GrillingSession.isBuiltinSkill(it.id) || GrillingSession.isBuiltinSkill(it.name) },
             )
             val memoryEnabled = runBlocking { AgentMemoryRepository.isEnabled() }
             val uiPayload = request.handoff
@@ -361,6 +366,14 @@ internal class AgentRuntimeRunExecutor(
                 includeScheduledSelfRunTools = scheduledRunContext != null,
                 includeImageGenTool = imageGenEnabled,
             )
+            val interactiveChat = conversationId != null && scheduledRunContext == null &&
+                request.operation == AgentRuntimeWire.OP_CHAT && roleplayContext == null
+            if (interactiveChat && conversationId != null) {
+                grilling = GrillingStateStore.open(appContext, conversationId, request.runId).also {
+                    it.userMessage(request.prompt)
+                }
+            }
+            if (interactiveChat && Prefs.isToolEnabled(LiveQuestions.NAME)) LiveQuestions.appendTo(runTools)
             val scheduledToolFilter: ((JSONArray) -> JSONArray)? =
                 if (scheduledRunContext != null && !scheduledRunContext.capabilities.guiTools) {
                     { sourceTools ->
@@ -381,6 +394,7 @@ internal class AgentRuntimeRunExecutor(
             val extraSystemContext = listOfNotNull(
                 projectContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
                 scheduledRunContext?.buildSystemGuidance()?.takeIf { it.isNotBlank() },
+                grilling?.let { "内置访谈运行时状态：${it.phase.name}。" },
             ).joinToString("\n\n")
 
             val forkHistoryProviderRef = AtomicReference<() -> List<AgentModelClient.ConversationMessage>> {
@@ -475,7 +489,21 @@ internal class AgentRuntimeRunExecutor(
                 },
             )
             val runToolExecutor = AgentModelClient.ToolExecutor { call ->
-                if (call.name in ImageGenToolCatalog.names) {
+                val skillId = if (call.name == "skills_read" || call.name == "skills_read_resource") {
+                    runCatching { JSONObject(call.argumentsJson).optString("skillId") }.getOrDefault("")
+                } else ""
+                if (GrillingSession.isBuiltinSkill(skillId)) {
+                    AgentModelClient.ToolResult(JSONObject().put("ok", true).put("builtin", true)
+                        .put("content", GrillingSession.GUIDANCE).toString())
+                } else if (call.name == LiveQuestions.NAME) {
+                    if (!interactiveChat || conversationId == null || !Prefs.isToolEnabled(call.name)) {
+                        AgentModelClient.ToolResult("""{"ok":false,"code":"TOOL_DISABLED"}""")
+                    } else {
+                        val pending = LiveQuestions.parse(call.argumentsJson, conversationId, request.runId, call.id)
+                        guiRun?.release()
+                        AgentModelClient.ToolResult(LiveQuestions.await(pending, runController))
+                    }
+                } else if (call.name in ImageGenToolCatalog.names) {
                     if (!Prefs.isToolEnabled(call.name)) {
                         AgentModelClient.ToolResult(
                             JSONObject()
@@ -569,6 +597,7 @@ internal class AgentRuntimeRunExecutor(
                     forkHistoryProviderRef.set(provider)
                 },
                 toolExecutor = runToolExecutor,
+                grilling = grilling,
                 images = request.images,
                 history = request.history,
                 runController = runController,
@@ -587,6 +616,7 @@ internal class AgentRuntimeRunExecutor(
                 )
             }
             response = completedResponse
+            grilling?.finish(success = true)
             AgentRuntimeWire.RunResult(
                 runId = request.runId,
                 ok = true,
@@ -598,6 +628,7 @@ internal class AgentRuntimeRunExecutor(
                 rewriteTargetMessageId = request.rewriteTargetMessageId,
             )
         } catch (throwable: Throwable) {
+            grilling?.finish(success = false)
             // 失败时历史是否完整落盘不确定，放弃固定的记忆快照；记忆未变时重新注入的内容逐字节相同。
             ConversationMemoryPins.forget(memoryConversationId)
             cancelled = runController.isCancelled || throwable is AgentRunCancelledException

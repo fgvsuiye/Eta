@@ -54,6 +54,9 @@ internal object AgentConversationCodec {
                 AgentMessage.User(
                     parts = parsedParts,
                     messageId = message.messageId,
+                    origin = if (GrillingConsensusHistory.isLocalResult(message.messageId)) {
+                        AgentUserTurnOrigin.STEERING
+                    } else AgentUserTurnOrigin.PROMPT,
                     structuredContent = message.contentJson.isNotBlank(),
                 )
             }

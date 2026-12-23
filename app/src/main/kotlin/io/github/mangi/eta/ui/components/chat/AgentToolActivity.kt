@@ -86,6 +86,20 @@ internal fun ToolActivityInline(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    // 任务清单工具在工作过程里直接渲染成清单卡片（结束后归档展示）。
+    if (message.toolName == io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog.TOOL_NAME) {
+        val snapshot = androidx.compose.runtime.remember(message.command) {
+            io.github.mangi.eta.agent.tasklist.TaskListSnapshot.decode(message.command)
+        }
+        if (snapshot != null) {
+            ArchivedTaskListWorkRow(
+                snapshot = snapshot,
+                running = message.status == io.github.mangi.eta.ui.model.ToolActivityStatusUi.Running,
+                modifier = modifier,
+            )
+            return
+        }
+    }
     if (compact) {
         ToolActivityRow(message, onOpenBrowser, showBrowserShortcut, modifier)
         return

@@ -431,6 +431,24 @@ class AgentLocalToolsPermissionTest {
     }
 
     @Test
+    fun runtimeInspectPermissionIsRecheckedBeforeNativeExecution() {
+        val enabled = AtomicBoolean(true)
+        val tools = tools(
+            rootAvailable = { true },
+            runtimeInspectEnabled = enabled::get,
+            beforeToolExecution = { error("已关闭运行时透视时不能进入 Root 执行阶段") },
+        )
+        enabled.set(false)
+
+        tools.use {
+            val result = it.execute(
+                AgentModelClient.ToolCall("runtime-inspect", "runtime_inspect", "{\"action\":\"status\"}"),
+            )
+            assertEquals("RUNTIME_INSPECT_DISABLED", JSONObject(result.content).getString("code"))
+        }
+    }
+
+    @Test
     fun disabledIndividualToolReturnsToolDisabledErrorCode() {
         val tools = AgentLocalTools(
             context = RuntimeEnvironment.getApplication() as Context,
@@ -460,6 +478,7 @@ class AgentLocalToolsPermissionTest {
         memoryWritable: Boolean = true,
         rootAvailable: () -> Boolean = { false },
         sensitiveReadEnabled: () -> Boolean = { false },
+        runtimeInspectEnabled: () -> Boolean = { true },
         screenObservationProvider: (
             (AgentScreenObservationContract.Options) -> RootShellDeviceController.Observation
         )? = null,
@@ -478,6 +497,7 @@ class AgentLocalToolsPermissionTest {
             memoryWritable = memoryWritable,
             rootAvailable = rootAvailable,
             deviceSensitiveReadToolsEnabled = sensitiveReadEnabled,
+            runtimeInspectEnabled = runtimeInspectEnabled,
             screenObservationProvider = screenObservationProvider,
             beforeToolExecution = beforeToolExecution,
             guiControl = guiControl,

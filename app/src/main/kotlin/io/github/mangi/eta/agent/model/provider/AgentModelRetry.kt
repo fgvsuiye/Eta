@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
+import io.github.mangi.eta.agent.model.AgentRequestSnapshot
 
 /** 重试只包围模型请求；完整响应返回前不提交历史或执行本地工具。 */
 internal class AgentModelRetry(
@@ -23,13 +24,17 @@ internal class AgentModelRetry(
     ): Result {
         var round = initialRound
         var retries = 0
+        var currentRequest = request
+        // 一次 complete 只抓一份快照：重试与降档复用同一次调用的进程内证据。
+        var snapshotTaken = false
         while (true) {
             controller.throwIfCancelled()
             onEvent(AgentEvent.RoundStarted(round, request.messages.size))
             var hostedToolStarted = false
             var callbackFailed = false
             try {
-                val response = provider.complete(request, controller) { event ->
+                AgentRequestSnapshot.capture(currentRequest)
+                val response = provider.complete(currentRequest, controller) { event ->
                     if (event is ProviderEvent.HostedToolStarted) hostedToolStarted = true
                     try {
                         onProviderEvent(round, event)

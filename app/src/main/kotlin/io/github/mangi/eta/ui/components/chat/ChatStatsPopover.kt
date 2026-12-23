@@ -1,5 +1,9 @@
 package io.github.mangi.eta.ui.components.chat
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -212,11 +216,27 @@ internal fun TurnStatsPill(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     anchorContent = { pillContent() },
-                    content = statsBody,
+                    content = {
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.72f)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            statsBody()
+                        }
+                    },
                 )
             }
         } else if (open) {
-            ChatStatsPopoverPopup(onDismissRequest = { open = false }, content = statsBody)
+            ChatStatsPopoverPopup(onDismissRequest = { open = false }, content = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.72f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    statsBody()
+                }
+            })
         }
     }
 }
@@ -430,6 +450,17 @@ internal fun ContextUsageStatsPopoverPopup(
             }
         }
     }
+    // 内容超屏（长会话统计）时在弹窗内滚动，保证压缩上下文等底部按钮完整可见。
+    val screenMaxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
+    val scrollableBody: @Composable ColumnScope.() -> Unit = {
+        Column(
+            modifier = Modifier
+                .heightIn(max = screenMaxHeight)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            body()
+        }
+    }
     val overlayBackdrop = currentGlassOverlayBackdrop()
     if (anchor != null && anchorContent != null && overlayBackdrop != null) {
         TopLayer {
@@ -448,11 +479,11 @@ internal fun ContextUsageStatsPopoverPopup(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 onMeasured = onMeasured,
                 anchorContent = anchorContent,
-                content = body,
+                content = scrollableBody,
             )
         }
     } else if (show) {
-        ChatStatsPopoverPopup(onDismissRequest = onDismissRequest, content = body)
+        ChatStatsPopoverPopup(onDismissRequest = onDismissRequest, content = scrollableBody)
     }
 }
 

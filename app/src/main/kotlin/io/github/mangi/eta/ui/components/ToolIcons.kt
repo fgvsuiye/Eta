@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Wlan
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
 internal fun iconForTool(toolId: String): VariableSymbol = when (toolId) {
-    "observe", "observe_screen" -> MiuixIcons.Symbol.Scan
+    "observe", "observe_screen", "runtime_inspect" -> MiuixIcons.Symbol.Scan
     "click", "tap", "tap_element" -> MiuixIcons.Symbol.HapticIntensity
     "tap_area" -> MiuixIcons.Symbol.Location
     "long_press", "long_press_element" -> MiuixIcons.Symbol.HapticIntensity
@@ -85,6 +85,7 @@ internal fun iconForTool(toolId: String): VariableSymbol = when (toolId) {
     "memory_get", "memory_write", "character_memory_get", "character_memory_write" ->
         MiuixIcons.Symbol.MemoryFunction
     "release_gui" -> MiuixIcons.Symbol.MyDevice
+    "update_task_list" -> MiuixIcons.Symbol.Notes
     "present_to_user" -> MiuixIcons.Symbol.Forward
     "press_key" -> MiuixIcons.Symbol.Keyboard
     "open_system_panel" -> MiuixIcons.Symbol.SmallWindow

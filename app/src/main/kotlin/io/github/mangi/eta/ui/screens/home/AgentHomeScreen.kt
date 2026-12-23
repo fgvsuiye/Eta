@@ -66,6 +66,7 @@ internal fun AgentHomeScreen(
                 LocalCompactionHistorySummaries provides compactionHistorySummaries,
             ) {
                 AgentChatBody(
+                    questionConversation = conversationKey,
                     messages = state.messages,
                     modelPickerState = modelPickerState,
                     topInset = topInset,

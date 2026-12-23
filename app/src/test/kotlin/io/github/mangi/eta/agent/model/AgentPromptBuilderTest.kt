@@ -17,6 +17,42 @@ import org.junit.Test
 
 class AgentPromptBuilderTest {
     @Test
+    fun builtinInterviewGuidanceDoesNotNeedAnInstalledSkillAndDoesNotForceNormalTasks() {
+        fun system(names: Set<String>) = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig("", terminalTools = false, browserTools = false),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = false,
+            visibleToolNames = names,
+        ).joinToString("\n") { it.content }
+        val interview = system(setOf("ask_user"))
+        assertTrue(interview.contains(io.github.mangi.eta.agent.question.GrillingSession.GUIDANCE))
+        assertTrue(interview.contains("普通明确任务直接执行，不强制访谈"))
+        assertFalse(system(emptySet()).contains("内置需求访谈机制"))
+    }
+
+    @Test
+    fun builtinInterviewSkillIsFilteredEvenForDirectPromptClients() {
+        val builtin = SkillIndexEntry(
+            id = "grilling", name = "grilling", description = "old external interview body",
+            rootPath = "/skills/grilling", skillFilePath = "/skills/grilling/SKILL.md",
+            hasScripts = false, hasReferences = false, hasAssets = false, hasEvals = false,
+        )
+        val ordinary = builtin.copy(id = "regular", name = "regular",
+            rootPath = "/skills/regular", skillFilePath = "/skills/regular/SKILL.md")
+        val system = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig("", terminalTools = false, browserTools = false),
+            skillContext = SkillContext(installedSkills = listOf(builtin, ordinary)),
+            memoryContext = AgentMemoryContext.DISABLED, rootAvailable = false,
+            visibleToolNames = setOf("ask_user", "skills_read"),
+        ).joinToString("\n") { it.content }
+        assertFalse(system.contains("id=grilling |"))
+        assertFalse(system.contains("/skills/grilling/SKILL.md"))
+        assertTrue(system.contains("id=regular |"))
+        assertTrue(system.contains("内置需求访谈机制"))
+    }
+
+    @Test
     fun rootPromptOnlyDependsOnGrantSoTransientProbeStatesKeepThePrefixStable() {
         fun prompt(state: RootAccessState) = AgentPromptBuilder.buildSystemMessages(
             config = modelConfig("", terminalTools = true, browserTools = false),
@@ -136,7 +172,7 @@ class AgentPromptBuilderTest {
         )
 
         assertEquals(
-            listOf("system", "system", "system", "system", "user", "assistant", "user"),
+            listOf("system", "system", "system", "system", "system", "user", "assistant", "user"),
             messages.roles(),
         )
         assertEquals("自定义系统约束", (messages[0] as AgentMessage.System).content)
@@ -178,10 +214,12 @@ class AgentPromptBuilderTest {
         assertTrue(terminal.contains("相关应用私有文件与数据库"))
         assertTrue((messages[3] as AgentMessage.System).content.contains("<subagent>"))
         assertFalse(messages.systemContents().any { it.contains("<web_and_browser>") })
-        assertEquals("旧问题", (messages[4] as AgentMessage.User).plainText())
-        assertEquals("旧回答", (messages[5] as AgentMessage.Assistant).textContent)
+        assertEquals(io.github.mangi.eta.agent.question.GrillingSession.GUIDANCE,
+            (messages[4] as AgentMessage.System).content)
+        assertEquals("旧问题", (messages[5] as AgentMessage.User).plainText())
+        assertEquals("旧回答", (messages[6] as AgentMessage.Assistant).textContent)
 
-        val currentParts = (messages[6] as AgentMessage.User).parts
+        val currentParts = (messages[7] as AgentMessage.User).parts
         assertEquals("当前问题", (currentParts[0] as AgentUserContentPart.Text).text)
         assertEquals(image.reference, (currentParts[1] as AgentUserContentPart.Image).reference)
     }
@@ -229,19 +267,21 @@ class AgentPromptBuilderTest {
             skillContext = SkillContext(installedSkills = listOf(skill)),
         )
 
-        assertEquals(listOf("system", "system", "system", "system", "user"), messages.roles())
+        assertEquals(listOf("system", "system", "system", "system", "system", "user"), messages.roles())
         val systemContents = messages.systemContents()
         assertTrue(systemContents.any { it.contains("<web_and_browser>") && it.contains("browser_use") })
         assertFalse(systemContents.any { it.contains("<terminal_and_files>") })
         assertTrue((messages[2] as AgentMessage.System).content.contains("<subagent>"))
         val skillMessage = systemContents.single { it.contains("<available_skills>") }
-        assertEquals(skillMessage, (messages[3] as AgentMessage.System).content)
+        assertEquals(io.github.mangi.eta.agent.question.GrillingSession.GUIDANCE,
+            (messages[3] as AgentMessage.System).content)
+        assertEquals(skillMessage, (messages[4] as AgentMessage.System).content)
         assertTrue(skillMessage.contains("id=screen-audit"))
         assertTrue(skillMessage.contains("path=/skills/screen-audit/SKILL.md"))
         assertTrue(skillMessage.contains("capabilities=scripts, assets"))
         assertTrue(skillMessage.contains("description=检查屏幕 并输出 结论"))
         assertTrue(skillMessage.contains("先调用 skills_read"))
-        assertEquals("读取网页", (messages[4] as AgentMessage.User).plainText())
+        assertEquals("读取网页", (messages[5] as AgentMessage.User).plainText())
     }
 
     @Test

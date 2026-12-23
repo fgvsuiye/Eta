@@ -96,6 +96,33 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
     val isDark = LocalResolvedDarkMode.current
     val isBlurSupported = isRuntimeShaderSupported()
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // 相册选图 → 解码压缩后落到应用私有目录，路径写入设置。
+    val pickWallpaper = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        android.util.Log.w("ChatBackground", "picked uri=$uri")
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val path = io.github.mangi.eta.ui.components.chat.shell.ChatBackgroundStorage
+                .importWallpaper(context, uri)
+            android.util.Log.w("ChatBackground", "importWallpaper result=$path")
+            if (path != null) {
+                AppearanceSettingsRepository.update { current ->
+                    current.copy(
+                        chatBackground = current.chatBackground.copy(
+                            type = io.github.mangi.eta.data.model.ChatBackgroundType.CUSTOM_IMAGE,
+                            customImagePath = path,
+                        ),
+                    )
+                }
+                android.widget.Toast.makeText(context, "背景图已应用", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                android.widget.Toast.makeText(context, "背景图导入失败，请换一张图片重试", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     var densityScaleDraft by remember {
         mutableFloatStateOf((appearance.densityScale * 100f).roundToInt().toFloat())
@@ -340,6 +367,28 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
                     },
                 )
             }
+        }
+
+        item(key = "appearance_chat_background") {
+            ChatBackgroundSettingsSection(
+                settings = appearance.chatBackground,
+                hasCustomWallpaper = !appearance.chatBackground.customImagePath.isNullOrBlank(),
+                onUpdate = { transform ->
+                    update { current -> current.copy(chatBackground = transform(current.chatBackground)) }
+                },
+                onPickCustomWallpaper = { pickWallpaper.launch("image/*") },
+                onResetDefault = {
+                    coroutineScope.launch {
+                        io.github.mangi.eta.ui.components.chat.shell.ChatBackgroundStorage.clearCustomWallpaper(context)
+                        AppearanceSettingsRepository.update { current ->
+                            current.copy(chatBackground = io.github.mangi.eta.data.model.ChatBackgroundSettings())
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            )
         }
     }
 }

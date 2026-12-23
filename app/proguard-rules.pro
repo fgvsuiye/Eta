@@ -70,3 +70,11 @@
 -keep class io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayCommandMain {
     public static void main(java.lang.String[]);
 }
+
+# ── 应用运行时透视校准锚点 ──────────────────────────────────────────────────
+# native libeta_inspect.so 按类名与 STATIC_MAGIC 在目标进程堆内定位 AppInspectCalibrationProbe，
+# 读取各字段在 ART 中的真实偏移。类名、字段名、字段类型与常量值必须原样保留，禁止裁剪/混淆/内联。
+-keep class io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe { *; }
+-keep class io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe$Companion { *; }
+-keepclassmembers class io.github.mangi.eta.agent.inspect.AppInspectCalibrationProbe { <fields>; }
+-keep,allowoptimization class io.github.mangi.eta.agent.inspect.** { *; }

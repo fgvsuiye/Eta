@@ -57,6 +57,10 @@ internal class AppContainer(
         agentMemoryRepository.init(appContext)
         providerRepository.init(appContext)
         mcpServerRepository.init(appContext)
+        // 定制注入：请求快照存储与 GitHub 账号管理器都需要 applicationContext，
+        // 漏掉会让「请求快照」不落盘、GitHub 账号连接不可用。
+        io.github.mangi.eta.agent.model.AgentRequestSnapshot.init(appContext)
+        io.github.mangi.eta.agent.github.GitHubAccountManager.init(appContext)
         scheduledTaskRepository.init(appContext)
 
         scheduleBackgroundWarmup()

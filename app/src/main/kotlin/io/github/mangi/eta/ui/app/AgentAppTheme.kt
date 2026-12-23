@@ -128,9 +128,14 @@ fun AgentAppTheme(
                             }
                         }
                     }
+                    // 聊天壁纸是首页舞台里的独立图层（见 ChatWallpaperHost）；4.0.1 起官方把主题
+                    // 骨架底色改成不透明 surfaceColor，会把整页壁纸盖死，只有玻璃卡片自己采样
+                    // 得到的那一块还看得见。壁纸启用时骨架保持透明，其余页面仍用 surfaceColor。
+                    val chatWallpaperActive = appearance.chatBackground.type !=
+                        io.github.mangi.eta.data.model.ChatBackgroundType.NONE
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
-                        containerColor = surfaceColor,
+                        containerColor = if (chatWallpaperActive) Color.Transparent else surfaceColor,
                         contentWindowInsets = WindowInsets(0),
                         popupHost = {
                             Box(

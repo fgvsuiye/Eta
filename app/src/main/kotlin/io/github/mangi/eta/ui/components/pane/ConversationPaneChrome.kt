@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -270,6 +273,108 @@ internal fun ConversationPaneTopBar(
                         onToggleSelectAll = { if (selectionMode) onToggleSelectAll() },
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 多选模式顶栏操作条：已选计数 / 全选 / 删除 / 退出（定制）。
+ *
+ * 与 [ConversationPaneTopBar] 同样的渐变兜底与渐进模糊采样，
+ * 进入多选时直接替换顶栏位置，不改变列表布局。
+ */
+@Composable
+internal fun ConversationSelectionBar(
+    checkedCount: Int,
+    allSelected: Boolean,
+    containerColor: Color,
+    backdrop: LayerBackdrop?,
+    onSelectAllToggle: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fallbackBandBrush = remember(containerColor) {
+        Brush.verticalGradient(
+            0.0f to containerColor,
+            0.8f to containerColor.copy(alpha = 0.94f),
+            1.0f to Color.Transparent,
+        )
+    }
+    val titleColor = MiuixTheme.colorScheme.onSurface
+    val accentColor = MiuixTheme.colorScheme.primary
+    val destructiveColor = MiuixTheme.colorScheme.error
+    val closeLabel = stringResource(R.string.action_close)
+    val deleteLabel = stringResource(R.string.action_delete)
+    val selectAllLabel = stringResource(
+        if (allSelected) R.string.action_deselect_all else R.string.action_select_all,
+    )
+    val countLabel = stringResource(R.string.conversation_selection_count, checkedCount)
+
+    TopBarBackdrop(
+        progressiveBackdrop = progressiveTopBarBackdrop(backdrop),
+        backgroundColor = containerColor,
+        fallbackBrush = fallbackBandBrush,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
+                .padding(horizontal = ConversationPanelMetrics.PaneHorizontalPadding)
+                .height(ConversationPanelMetrics.TopBarHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = closeLabel) { onClose() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = closeLabel,
+                    modifier = Modifier.size(22.dp),
+                    tint = titleColor,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = countLabel,
+                style = MiuixTheme.textStyles.body1,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = selectAllLabel,
+                style = MiuixTheme.textStyles.body1,
+                color = accentColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = selectAllLabel) { onSelectAllToggle() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            Spacer(Modifier.width(2.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = deleteLabel) { onDeleteSelected() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = deleteLabel,
+                    modifier = Modifier.size(22.dp),
+                    tint = destructiveColor,
+                )
             }
         }
     }

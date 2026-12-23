@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -185,6 +186,20 @@ class AgentToolCatalogTest {
             listOf("replace_range", "append", "clear"),
             properties.getJSONObject("mode").getJSONArray("enum").stringValues(),
         )
+    }
+
+    @Test
+    fun runtimeInspectVisibilityFollowsFeatureFlagAndRootCapability() {
+        fun names(enabled: Boolean, root: Boolean): List<String> = AgentToolCatalog.build(
+            terminalTools = false,
+            browserTools = false,
+            runtimeInspect = enabled,
+            capabilities = AgentToolCapabilities(rootAvailable = root),
+        ).toolNames()
+
+        assertTrue("runtime_inspect" in names(enabled = true, root = true))
+        assertFalse("runtime_inspect" in names(enabled = false, root = true))
+        assertFalse("runtime_inspect" in names(enabled = true, root = false))
     }
 
     private fun JSONArray.toolNames(): List<String> =

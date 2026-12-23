@@ -11,6 +11,7 @@ import io.github.mangi.eta.agent.device.DeviceControlUnavailableException
 import io.github.mangi.eta.agent.device.LocalNetworkPermission
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.device.RootShellDeviceController
+import io.github.mangi.eta.agent.device.RuntimeInspectController
 import io.github.mangi.eta.agent.media.ModelImageBudget
 import io.github.mangi.eta.agent.model.AgentScreenObservationContract
 import io.github.mangi.eta.agent.model.catalog.AgentFileToolCatalog
@@ -241,6 +242,11 @@ internal class AgentLocalTools(
                 )
             }
             deviceToolPermissionError(effectiveName)?.let { return@runCatching it }
+            if (effectiveName == "runtime_inspect" && !runtimeInspectEnabled()) {
+                return@runCatching textResult(
+                    errorResult("RUNTIME_INSPECT_DISABLED", "应用运行时透视已在设置中关闭，本次未执行"),
+                )
+            }
             memoryToolPermissionError(effectiveName)?.let { return@runCatching it }
             if (guiGeneration != null && !guiTools.matchesGeneration(guiGeneration)) {
                 guiTools.clearObservation()
@@ -271,6 +277,8 @@ internal class AgentLocalTools(
                 }
             }
             when (effectiveName) {
+                io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog.TOOL_NAME ->
+                    io.github.mangi.eta.agent.tasklist.TaskListToolExecutor.execute(args)
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
                 "search_apps" -> textResult(appLaunchTools.searchApps(args))
                 "launch_app" -> {
@@ -329,6 +337,7 @@ internal class AgentLocalTools(
                 "wait_for_text" -> textResult(guiTools.waitForText(args))
                 "wait_for_package" -> textResult(guiTools.waitForPackage(args))
                 "open_system_panel" -> textResult(guiTools.openSystemPanel(args))
+                "runtime_inspect" -> textResult(runtimeInspect.execute(args))
                 in DEVICE_TOOL_NAMES ->
                     structuredDeviceTools.execute(effectiveName, args)
                         ?: textResult(errorResult("UNKNOWN_TOOL", "未知设备工具"))

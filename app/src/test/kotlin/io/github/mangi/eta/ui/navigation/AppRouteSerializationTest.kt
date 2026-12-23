@@ -1,9 +1,11 @@
 package io.github.mangi.eta.ui.navigation
 
+import io.github.mangi.eta.ui.app.isSettingsDetailRoute
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppRouteSerializationTest {
@@ -13,6 +15,11 @@ class AppRouteSerializationTest {
             """{"type":"io.github.mangi.eta.ui.navigation.AppRoute.Browser"}""",
         )
         assertEquals(AppRoute.Browser(), restored)
+    }
+
+    @Test
+    fun armorSettingsUsesTheSettingsDetailPane() {
+        assertTrue(AppRoute.ArmorSettings.isSettingsDetailRoute())
     }
 
     @Test
@@ -35,6 +42,7 @@ class AppRouteSerializationTest {
             AppRoute.ScheduledTaskEditor(presetId = "evening_briefing"),
             AppRoute.Subagents,
             AppRoute.ConversationTitleSettings,
+            AppRoute.ArmorSettings,
             AppRoute.AssistantOverlaySettings,
             AppRoute.Characters,
             AppRoute.CharacterDetail("character"),

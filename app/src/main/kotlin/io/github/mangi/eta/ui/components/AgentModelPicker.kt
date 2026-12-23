@@ -255,13 +255,20 @@ internal fun AgentTopBarChatHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    ModelSubtitleRow(
-                        selected = selected,
-                        modelName = currentModel,
-                        textColor = subtitleColor,
-                        chevronColor = chevronColor,
-                        showChevron = enabled,
-                    )
+                    // 标题下方一行：模型名与工具档位并排，档位胶囊用紧凑尺寸对齐副标题字号。
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        ModelSubtitleRow(
+                            selected = selected,
+                            modelName = currentModel,
+                            textColor = subtitleColor,
+                            chevronColor = chevronColor,
+                            showChevron = enabled,
+                        )
+                    }
                 }
             }
 
@@ -293,6 +300,7 @@ internal fun AgentTopBarChatHeader(
                         chevronColor = chevronColor,
                         showChevron = enabled,
                     )
+                }
                 }
             }
         }

@@ -1,5 +1,15 @@
 package io.github.mangi.eta.ui.components.chat
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import io.github.mangi.eta.ui.components.ChatSearchHitMarker
+import io.github.mangi.eta.ui.components.ChatSearchToolbar
+import io.github.mangi.eta.ui.components.rememberChatSearch
+import io.github.mangi.eta.ui.components.rememberChatSearchHistoryPaging
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import io.github.mangi.eta.ui.components.custom.CustomContinueDialogs
+import io.github.mangi.eta.ui.components.custom.LocalCustomComposer
+import io.github.mangi.eta.ui.components.custom.LocalCustomContinue
+import io.github.mangi.eta.ui.components.custom.rememberCustomContinue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -64,7 +74,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.graphicsLayer
@@ -129,7 +143,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
@@ -139,8 +152,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -152,7 +163,15 @@ import kotlin.math.roundToInt
 import io.github.mangi.eta.ui.components.CharacterAvatar
 import io.github.mangi.eta.ui.components.LocalAgentBrowserSession
 import io.github.mangi.eta.ui.components.LocalRoleplayChat
+import io.github.mangi.eta.ui.app.LocalAppearanceSettings
+import io.github.mangi.eta.data.model.ChatBackgroundType
+import io.github.mangi.eta.ui.components.BottomBarBackdrop
+import io.github.mangi.eta.ui.components.chatBackdropColor
+import io.github.mangi.eta.ui.components.progressiveTopBarBackdrop
 import io.github.mangi.eta.ui.components.captureGlassBackdrop
+import io.github.mangi.eta.ui.components.chat.shell.LocalChatCardSurface
+import io.github.mangi.eta.ui.components.chat.shell.resolveChatCardSurface
+import io.github.mangi.eta.ui.components.chat.shell.LocalChatWallpaperBackdrop
 import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import androidx.compose.runtime.getValue
@@ -167,6 +186,7 @@ import androidx.compose.runtime.setValue
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun AgentChatBody(
+    questionConversation: String? = null,
     messages: List<AgentChatMessageUi>,
     modelPickerState: AgentModelPickerUiState,
     isCompacting: Boolean,
@@ -450,11 +470,99 @@ internal fun AgentChatBody(
             }
         }
     }
+    val background = LocalAppearanceSettings.current.chatBackground
+    val darkSurface = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val glassBackdrop = LocalChatWallpaperBackdrop.current
+    val cardSurface = remember(background, darkSurface, glassBackdrop) {
+        resolveChatCardSurface(background, darkSurface, glassBackdrop)
+    }
+    CompositionLocalProvider(
+        LocalChatCardSurface provides cardSurface,
+        LocalCustomComposer provides customComposer,
+        LocalCustomContinue provides customContinue,
+        io.github.mangi.eta.ui.markdown.rich.LocalRichMarkdownHost provides richMarkdownHost,
+    ) {
+        CustomContinueDialogs(customContinue)
+        SpeechPlaybackHost {
+            SpeechAutoReadAloud(messages = messages, isStreaming = isStreaming)
+            AgentChatScaffold(
+                questionConversation = questionConversation,
+                visibleMessages = visibleMessages,
+                hasMessages = visibleMessages.isNotEmpty() || hasEarlierMessages,
+                scrollState = scrollState,
+                input = input,
+                modelPickerState = modelPickerState,
+                isCompacting = isCompacting,
+                isBranching = isBranching,
+                isDrawerOpen = isDrawerOpen,
+                contextUsage = contextUsage,
+                isStreaming = isStreaming,
+                reasoningEffort = reasoningEffort,
+                availableReasoningEfforts = availableReasoningEfforts,
+                pendingImages = pendingImages,
+                pendingFileReferences = pendingFileReferences,
+                queuedMessages = queuedMessages,
+                inputSyncVersion = inputSyncVersion,
+                focusInputOnSync = focusInputOnSync,
+                messageEdit = messageEdit,
+                showEmptySuggestions = !isKeyboardVisible,
+                keepBottomAnchored = keepBottomAnchored,
+                onBottomAnchorChanged = { keepBottomAnchored = it },
+                onSubmit = { text ->
+                    sentFromKeyboard = true
+                    // 发送即重新锚定底部：用户从历史上方直接发送时，同帧内 isStreaming 与
+                    // 新消息一起到位，立即回到底部并恢复后续的流式平滑跟底。
+                    keepBottomAnchored = true
+                    onSubmit(text)
+                },
+                onInterruptAndSubmit = { text ->
+                    sentFromKeyboard = true
+                    keepBottomAnchored = true
+                    onInterruptAndSubmit(text)
+                },
+                onSteerQueuedMessage = { id ->
+                    keepBottomAnchored = true
+                    onSteerQueuedMessage(id)
+                },
+                onRecallQueuedMessage = onRecallQueuedMessage,
+                onRemoveQueuedMessage = onRemoveQueuedMessage,
+                onReasoningEffortChange = onReasoningEffortChange,
+                onCompactContext = onCompactContext,
+                canCompactContext = canCompactContext,
+                onModelSelected = onModelSelected,
+                onStop = onStop,
+                onAttachImage = onAttachImage,
+                onRemoveImage = onRemoveImage,
+                onAttachFiles = onAttachFiles,
+                onAttachFolder = onAttachFolder,
+                onAttachFilePath = onAttachFilePath,
+                onRemoveFileReference = onRemoveFileReference,
+                onEditMessage = onEditMessage,
+                onCancelMessageEdit = onCancelMessageEdit,
+                onDeleteMessage = onDeleteMessage,
+                onRegenerateMessage = onRegenerateMessage,
+                onBranchMessage = onBranchMessage,
+                onSelectReplyCandidate = onSelectReplyCandidate,
+                onSuggestionClick = onSuggestionClick,
+                onRunTraceClick = onRunTraceClick,
+                onOpenBrowser = onOpenBrowser,
+                currentBrowserMessageId = currentBrowserMessageId,
+                hasEarlierMessages = hasEarlierMessages,
+                messageStartIndex = messageStartIndex,
+                historyLoadState = historyLoadState,
+                onLoadEarlierMessages = onLoadEarlierMessages,
+                onHistoryViewportChanged = onHistoryViewportChanged,
+                topInset = topInset,
+                modifier = modifier,
+            )
+    }
+        }
 }
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 private fun AgentChatScaffold(
+    questionConversation: String?,
     visibleMessages: List<AgentChatMessageUi>,
     hasMessages: Boolean,
     scrollState: LazyListState,
@@ -516,7 +624,38 @@ private fun AgentChatScaffold(
     inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val chatBackdrop = rememberGlassBackdrop()
+    // 仅本轮直播结束时短暂保留结果，重新进入历史会话不重播。
+    val turnId = remember(visibleMessages) {
+        visibleMessages.lastOrNull { it is io.github.mangi.eta.ui.model.UserMessageUi }?.id
+    }
+    var retainResult by remember(turnId) { mutableStateOf(false) }
+    val taskSnapshot = remember(visibleMessages, isStreaming, retainResult) {
+        if (isStreaming || retainResult) extractCurrentTurnTaskListSnapshot(visibleMessages) else null
+    }
+    LaunchedEffect(turnId, isStreaming, taskSnapshot != null) {
+        if (isStreaming) {
+            retainResult = taskSnapshot != null
+        } else if (retainResult) {
+            delay(1800)
+            retainResult = false
+        }
+    }
+    val activeTaskSnapshot = taskSnapshot?.takeIf {
+        isStreaming || it.allCompleted || (it.failedCount > 0 && it.currentRunningItem == null)
+    }
+    val appearance = LocalAppearanceSettings.current
+    val wallpaper = appearance.chatBackground.type != ChatBackgroundType.NONE
+    val nativeComposer = LocalChatCardSurface.current == null
+    // 消息保持透明独立录制；采样时才补齐壁纸，输入栏与任务清单不参与采样。
+    val chatBackdrop = if (nativeComposer || appearance.progressiveBlurEnabled) {
+        rememberGlassBackdrop(chatBackdropColor(wallpaper, MiuixTheme.colorScheme.surface))
+    } else null
+    val sampledChatBackdrop = io.github.mangi.eta.ui.components.rememberWallpaperCompositeBackdrop(
+        chatBackdrop,
+        io.github.mangi.eta.ui.components.chat.shell.LocalChatWallpaperBackdrop.current,
+    )
+    val barBackdrop = progressiveTopBarBackdrop(sampledChatBackdrop)
+    val blurBars = barBackdrop != null
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -530,7 +669,9 @@ private fun AgentChatScaffold(
         bottomBar = {
             val isStreamingReplyText = isStreaming && visibleMessages.lastOrNull() is AgentMessageUi
             AgentChatBottomBar(
+                question = question,
                 input = input,
+                activeTaskSnapshot = activeTaskSnapshot,
                 imeAvoidanceEnabled = !isDrawerOpen,
                 isCompacting = isCompacting,
                 contextUsage = contextUsage,
@@ -545,7 +686,8 @@ private fun AgentChatScaffold(
                 inputSyncVersion = inputSyncVersion,
                 focusInputOnSync = focusInputOnSync,
                 messageEdit = messageEdit,
-                glassBackdrop = chatBackdrop,
+                glassBackdrop = if (nativeComposer) sampledChatBackdrop else null,
+                barBackdrop = barBackdrop,
                 onSubmit = onSubmit,
                 onInterruptAndSubmit = onInterruptAndSubmit,
                 onSteerQueuedMessage = onSteerQueuedMessage,
@@ -571,16 +713,19 @@ private fun AgentChatScaffold(
             )
         },
     ) { innerPadding ->
-        val bottomPadding = innerPadding.calculateBottomPadding()
+        // 在测量阶段读取底栏高度，清单和 IME 动画无需逐帧重组整段会话。
+        val viewport = Modifier.fillMaxSize().layout { measurable, constraints ->
+            val bottom = innerPadding.calculateBottomPadding().roundToPx().coerceIn(0, constraints.maxHeight)
+            val child = measurable.measure(constraints.offset(vertical = -bottom))
+            layout(child.width, child.height + bottom) { child.placeRelative(0, 0) }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .captureGlassBackdrop(chatBackdrop),
         ) {
             if (!hasMessages) {
-                val emptyModifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topInset, bottom = bottomPadding)
+                val emptyModifier = viewport.padding(top = topInset)
                 if (emptyContent != null) {
                     emptyContent(emptyModifier)
                 } else {
@@ -596,7 +741,9 @@ private fun AgentChatScaffold(
                     scrollState = scrollState,
                     isStreaming = isStreaming,
                     topInset = topInset,
-                    bottomInset = bottomPadding,
+                    // 模糊开启时让列表从栏下穿过，仅给首尾内容留出空间。
+                    bottomInset = if (blurBars) innerPadding.calculateBottomPadding() else 0.dp,
+                    blurBars = blurBars,
                     keepBottomAnchored = keepBottomAnchored,
                     onBottomAnchorChanged = onBottomAnchorChanged,
                     onSuggestionClick = onSuggestionClick,
@@ -616,7 +763,7 @@ private fun AgentChatScaffold(
                     historyLoadState = historyLoadState,
                     onLoadEarlierMessages = onLoadEarlierMessages,
                     onHistoryViewportChanged = onHistoryViewportChanged,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (blurBars) Modifier.fillMaxSize() else viewport,
                 )
             }
         }
@@ -633,6 +780,7 @@ internal fun AgentConversationMessages(
     keepBottomAnchored: Boolean,
     onBottomAnchorChanged: (Boolean) -> Unit,
     assistantOverlay: Boolean = false,
+    blurBars: Boolean = false,
     topInset: Dp = 0.dp,
     onSuggestionClick: (String) -> Unit = {},
     onRunTraceClick: () -> Unit = {},
@@ -657,8 +805,50 @@ internal fun AgentConversationMessages(
 ) {
     // 上一版条目只作复用比对，不参与组合观察。
     val timelineCache = remember { TimelineEntriesCache() }
-    val timelineEntries = remember(visibleMessages) {
-        visibleMessages.toTimelineEntries(previous = timelineCache.entries)
+    val search = rememberChatSearch(visibleMessages)
+    // 把「打开对话内搜索」注册给顶栏菜单（菜单在 Scaffold 顶栏，跨不到本子树）。
+    val chatSearchRegistrar = io.github.mangi.eta.ui.components.LocalChatSearchRegistrar.current
+    androidx.compose.runtime.DisposableEffect(search, chatSearchRegistrar) {
+        chatSearchRegistrar { search.openSearch() }
+        onDispose { chatSearchRegistrar(null) }
+    }
+    val timelineEntries = remember(visibleMessages, search.open) {
+        visibleMessages.toTimelineEntries(
+            previous = timelineCache.entries,
+            preservePreviousWorkBoundaries = search.open,
+        )
+    }
+    val searchHit = search.hit
+    val searchEntryIndex = remember(timelineEntries, searchHit?.messageId) {
+        chatSearchTimelineIndex(timelineEntries, searchHit?.messageId)
+    }
+    val searchEntryKey = timelineEntries.getOrNull(searchEntryIndex)?.key
+
+    val searchHistory = rememberChatSearchHistoryPaging(
+        open = search.open,
+        query = search.query,
+        canLoad = !isStreaming && editTargetMessageId == null,
+        hasEarlier = hasEarlierMessages,
+        before = messageStartIndex,
+        loadState = historyLoadState,
+        onLoadEarlier = {
+            onHistoryViewportChanged(false)
+            onBottomAnchorChanged(false)
+            onLoadEarlierMessages()
+        },
+    )
+    // Only explicit navigation may move the viewport. Newly discovered hits/history prepends
+    // update ordinal counts but never jump to an earlier match or reset the reading offset.
+    // LazyColumn's stable timeline keys retain the actual reading anchor during page insertion.
+    var handledSearchNavigation by remember { mutableIntStateOf(0) }
+    LaunchedEffect(search.open, search.query, search.navigationVersion) {
+        if (search.navigationVersion != handledSearchNavigation) {
+            handledSearchNavigation = search.navigationVersion
+            if (search.open && searchHit != null && searchEntryIndex >= 0) {
+                onBottomAnchorChanged(false)
+                scrollState.scrollToItem(searchEntryIndex + if (hasEarlierMessages) 1 else 0)
+            }
+        }
     }
     SideEffect { timelineCache.entries = timelineEntries }
     val activeWorkProcessKey = if (isStreaming) {
@@ -799,7 +989,7 @@ internal fun AgentConversationMessages(
     )
 
     val shouldFollowBottom by rememberUpdatedState(
-        resolveBottomFollowEnabled(
+        !search.open && resolveBottomFollowEnabled(
             isStreaming = isStreaming,
             keepBottomAnchored = keepBottomAnchored,
             isUserDragging = isUserDragging,
@@ -811,7 +1001,8 @@ internal fun AgentConversationMessages(
         Channel<BottomFollowDecision>(Channel.CONFLATED)
     }
 
-    LaunchedEffect(isStreaming, keepBottomAnchored) {
+    LaunchedEffect(isStreaming, keepBottomAnchored, search.open) {
+        if (search.open) return@LaunchedEffect
         if (isStreaming && keepBottomAnchored) {
             suppressAutoReanchor = false
         }
@@ -825,9 +1016,13 @@ internal fun AgentConversationMessages(
         }
     }
 
+    val pinOnResize by rememberUpdatedState(
+        !assistantOverlay && keepBottomAnchored && !isUserDragging && !search.open && !suppressAutoReanchor,
+    )
     // 流式输出及渲染收尾期间发布最新的跟底距离。历史消息中的步骤/思考展开同样会改变
     // 列表高度，但那是用户主动查看内容，不能被误判成尾部文字增长。
     LaunchedEffect(scrollState) {
+        var previousHeight = 0
         snapshotFlow {
             val layoutInfo = scrollState.layoutInfo
             val sentinel = layoutInfo.visibleItemsInfo.firstOrNull { item ->
@@ -835,16 +1030,24 @@ internal fun AgentConversationMessages(
             }
             BottomFollowLayout(
                 enabled = shouldFollowBottom,
+                height = (layoutInfo.viewportSize.height - layoutInfo.afterContentPadding).coerceAtLeast(0),
                 bottomItemIndex = currentBottomItemIndex,
                 sentinelBottom = sentinel?.let { it.offset + it.size },
-                // 输入器高度属于滚动内容的 bottom inset，而不是滚动容器高度。
-                // 跟底目标应是 afterContentPadding 之前的正文边界。
+                // 两种布局都以扣除列表尾部留白后的可读区域为准。
                 viewportEnd = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding,
                 lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index,
             )
         }
             .distinctUntilChanged()
             .collect { layout ->
+                val pin = shouldPinChatResize(previousHeight, layout.height, pinOnResize, scrollState.canScrollForward)
+                previousHeight = layout.height
+                if (pin) {
+                    // 让下一次测量直接对齐末尾，取消尚未消费的文字跟随步长。
+                    bottomFollowDecisions.trySend(BottomFollowDecision())
+                    scrollState.requestScrollToItem(layout.bottomItemIndex)
+                    return@collect
+                }
                 val decision = resolveBottomFollowDecision(
                     enabled = layout.enabled,
                     bottomItemIndex = layout.bottomItemIndex,
@@ -930,9 +1133,8 @@ internal fun AgentConversationMessages(
         }
     }
 
-    // 滚动层保持整屏，输入器作为后绘制浮层；输入器高度进入列表的
-    // afterContentPadding，确保跟到底部时最后一行停在输入器上方。
-    val messagesBackdrop = if (assistantOverlay) null else rememberGlassBackdrop()
+    val drawUnderTopBar = shouldDrawChatUnderTopBar(blurBars, assistantOverlay, search.open)
+    val showScrollToBottom = !keepBottomAnchored && !isAtBottom
     CompositionLocalProvider(LocalOnChatItemExpand provides onExpandItem) {
         BoxWithConstraints(
             modifier = modifier
@@ -945,18 +1147,74 @@ internal fun AgentConversationMessages(
             } else {
                 ((maxWidth - MaxChatContentWidth) / 2).coerceAtLeast(0.dp)
             }
+            val scrollButtonTransition = updateTransition(
+                targetState = showScrollToBottom,
+                label = "scrollToBottomButton",
+            )
+            val scrollButtonAlpha = scrollButtonTransition.animateFloat(
+                transitionSpec = { if (targetState) tween(160) else tween(100) },
+                label = "scrollToBottomAlpha",
+            ) { visible -> if (visible) 1f else 0f }
+            val scrollButtonScale = scrollButtonTransition.animateFloat(
+                transitionSpec = { if (targetState) tween(180) else tween(120) },
+                label = "scrollToBottomScale",
+            ) { visible -> if (visible) 1f else 0.84f }
+
+            val renderScrollButton = scrollButtonTransition.currentState || scrollButtonTransition.targetState
+            // 只在按钮可见（含退出动画）时录制列表，不采样包含按钮的页面或输入栏。
+            val scrollButtonSource = if (renderScrollButton && !assistantOverlay) {
+                rememberGlassBackdrop(Color.Transparent)
+            } else null
+            Column(Modifier.fillMaxSize()) {
+                if (!assistantOverlay) {
+                    Box(Modifier.padding(top = if (drawUnderTopBar) 0.dp else topInset)) {
+                        ChatSearchToolbar(
+                            open = search.open,
+                            query = search.query,
+                            hitIndex = search.index,
+                            hitCount = search.hits.size,
+                            searching = search.searching || (search.query.isNotBlank() &&
+                                search.snapshot?.sourceMessages !== visibleMessages),
+                            historyIncomplete = hasEarlierMessages,
+                            historyLoading = historyLoadState == ConversationHistoryLoadState.Loading || searchHistory.awaiting,
+                            historyPaused = isStreaming || editTargetMessageId != null,
+                            historyFailed = historyLoadState == ConversationHistoryLoadState.Failed,
+                            historyStalled = searchHistory.stalled,
+                            loadedMessageCount = visibleMessages.size,
+                            onRetryHistory = searchHistory::retry,
+                            preview = search.preview,
+                            onOpen = {
+                                onExpandItem()
+                                search.openSearch()
+                            },
+                            onQueryChange = search::changeQuery,
+                            onPrevious = { search.move(-1) },
+                            onNext = { search.move(1) },
+                            onLocate = search::locate,
+                            onClose = {
+                                // 关闭搜索保留阅读位置；只有显式回底控件或新发送才恢复跟底。
+                                onExpandItem()
+                                search.close()
+                            },
+                        )
+                    }
+                }
             LazyColumn(
                 state = scrollState,
                 verticalArrangement = Arrangement.Top,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .captureGlassBackdrop(messagesBackdrop)
+                    .weight(1f).fillMaxWidth()
+                    .captureGlassBackdrop(scrollButtonSource)
                     .scrollEndHaptic()
                     .nestedScroll(historyPaging.scrollConnection)
                     .overScrollVertical(),
                 contentPadding = PaddingValues(
                     start = sidePadding,
-                    top = topInset + if (assistantOverlay) 8.dp else 10.dp,
+                    top = when {
+                        assistantOverlay -> topInset + 8.dp
+                        drawUnderTopBar -> topInset + 10.dp
+                        else -> 4.dp
+                    },
                     end = sidePadding,
                     bottom = bottomInset + 14.dp,
                 ),
@@ -983,50 +1241,51 @@ internal fun AgentConversationMessages(
                         // 状态中裁掉的旧消息继续绘制，并与同位置的新流式消息短暂重叠。
                         fadeOutSpec = null,
                     )
-                    when (entry) {
-                        is AgentTimelineEntry.Message -> {
-                            val message = entry.message
-                            ChatMessageItem(
-                                message = message,
-                                assistantOverlay = assistantOverlay,
-                                retainedStreamingState = (message as? AgentMessageUi)
-                                    ?.let { streamingMarkdownStates[it.id] },
-                                onSuggestionClick = onSuggestionClick,
-                                onRunTraceClick = onRunTraceClick,
-                                onOpenBrowser = onOpenBrowser,
-                                showBrowserShortcut = message is ToolActivityMessageUi &&
-                                    message.toolName == "browser_use" &&
-                                    message.id == currentBrowserMessageId,
-                                showCopyAction = message !is AgentMessageUi ||
-                                    message.characterEditable || message.id in finalResultMessageIds,
-                                showMessageActions = !assistantOverlay && (
-                                    message.id in finalResultMessageIds ||
-                                        (message is AgentMessageUi && message.characterEditable)
-                                    ),
-                                messageActionsEnabled = messageActionsEnabled,
-                                showBranchAction = !assistantOverlay && message.id in branchMessageIds,
-                                onBranchMessage = onBranchMessage,
-                                isEditing = message.id == editTargetMessageId,
-                                onEditMessage = onEditMessage,
-                                onDeleteMessage = onDeleteMessage,
-                                onRegenerateMessage = onRegenerateMessage,
-                                onSelectReplyCandidate = onSelectReplyCandidate,
-                                onEditGeneratedImage = if (!assistantOverlay) onEditGeneratedImage else null,
-                                modifier = itemModifier,
-                            )
-                        }
+                    Column(modifier = itemModifier) {
+                        if (search.open && entry.key == searchEntryKey) ChatSearchHitMarker()
+                        when (entry) {
+                            is AgentTimelineEntry.Message -> {
+                                val message = entry.message
+                                ChatMessageItem(
+                                    message = message,
+                                    assistantOverlay = assistantOverlay,
+                                    retainedStreamingState = (message as? AgentMessageUi)
+                                        ?.let { streamingMarkdownStates[it.id] },
+                                    onSuggestionClick = onSuggestionClick,
+                                    onRunTraceClick = onRunTraceClick,
+                                    onOpenBrowser = onOpenBrowser,
+                                    showBrowserShortcut = message is ToolActivityMessageUi &&
+                                        message.toolName == "browser_use" &&
+                                        message.id == currentBrowserMessageId,
+                                    showCopyAction = message !is AgentMessageUi ||
+                                        message.characterEditable || message.id in finalResultMessageIds,
+                                    showMessageActions = !assistantOverlay && (
+                                        message.id in finalResultMessageIds ||
+                                            (message is AgentMessageUi && message.characterEditable)
+                                        ),
+                                    messageActionsEnabled = messageActionsEnabled,
+                                    showBranchAction = !assistantOverlay && message.id in branchMessageIds,
+                                    onBranchMessage = onBranchMessage,
+                                    isEditing = message.id == editTargetMessageId,
+                                    onEditMessage = onEditMessage,
+                                    onDeleteMessage = onDeleteMessage,
+                                    onRegenerateMessage = onRegenerateMessage,
+                                    onSelectReplyCandidate = onSelectReplyCandidate,
+                                    onEditGeneratedImage = if (!assistantOverlay) onEditGeneratedImage else null,
+                                )
+                            }
 
-                        is AgentTimelineEntry.WorkProcess -> {
-                            AgentWorkProcess(
-                                id = entry.key,
-                                active = entry.key == activeWorkProcessKey,
-                                messages = entry.messages,
-                                assistantOverlay = assistantOverlay,
-                                onOpenBrowser = onOpenBrowser,
-                                currentBrowserMessageId = currentBrowserMessageId,
-                                retainedStreamingStates = streamingMarkdownStates,
-                                modifier = itemModifier,
-                            )
+                            is AgentTimelineEntry.WorkProcess -> {
+                                AgentWorkProcess(
+                                    id = entry.key,
+                                    active = entry.key == activeWorkProcessKey,
+                                    messages = entry.messages,
+                                    assistantOverlay = assistantOverlay,
+                                    onOpenBrowser = onOpenBrowser,
+                                    currentBrowserMessageId = currentBrowserMessageId,
+                                    retainedStreamingStates = streamingMarkdownStates,
+                                )
+                            }
                         }
                     }
                 }
@@ -1039,33 +1298,11 @@ internal fun AgentConversationMessages(
                 }
             }
 
-            val showScrollToBottom = !keepBottomAnchored && !isAtBottom
-            val scrollButtonTransition = updateTransition(
-                targetState = showScrollToBottom,
-                label = "scrollToBottomButton",
-            )
-            val scrollButtonAlpha = scrollButtonTransition.animateFloat(
-                transitionSpec = { if (targetState) tween(160) else tween(100) },
-                label = "scrollToBottomAlpha",
-            ) { visible -> if (visible) 1f else 0f }
-            val scrollButtonScale = scrollButtonTransition.animateFloat(
-                transitionSpec = { if (targetState) tween(180) else tween(120) },
-                label = "scrollToBottomScale",
-            ) { visible -> if (visible) 1f else 0.84f }
-
-            if (scrollButtonTransition.currentState || scrollButtonTransition.targetState) {
-                val shadow = GlassShadows.Regular
-                val shadowOutsets = remember(shadow) {
-                    val reach = (shadow.radius / GlassDefaults.SourceDensity).dp
-                    val offsetX = (shadow.offsetX / GlassDefaults.SourceDensity).dp
-                    val offsetY = (shadow.offsetY / GlassDefaults.SourceDensity).dp
-                    LayerOutsets(
-                        left = (reach - offsetX).coerceAtLeast(0.dp),
-                        top = (reach - offsetY).coerceAtLeast(0.dp),
-                        right = (reach + offsetX).coerceAtLeast(0.dp),
-                        bottom = (reach + offsetY).coerceAtLeast(0.dp),
-                    )
-                }
+            }
+            if (renderScrollButton) {
+                val colors = MiuixTheme.colorScheme
+                val dark = colors.surface.luminance() < 0.5f
+                val shadowOutsets = remember { LayerOutsets(left = 8.dp, top = 8.dp, right = 8.dp, bottom = 8.dp) }
                 val scrollToBottom: () -> Unit = {
                     suppressAutoReanchor = false
                     onBottomAnchorChanged(true)
@@ -1073,27 +1310,31 @@ internal fun AgentConversationMessages(
                         scrollState.animateScrollToItem(bottomItemIndex)
                     }
                 }
-                // 淡入淡出期间离屏层需通过 outsets 扩出阴影边界，避免 GlassShadows.Regular 被裁出方形四边。
-                GlassIconButton(
-                    onClick = scrollToBottom,
-                    backdrop = messagesBackdrop,
-                    shadow = shadow,
-                    size = 40.dp,
+                // 采样保持原始比例，缩放动效只施加在箭头上。
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = bottomInset + 8.dp)
+                        .size(40.dp)
                         .graphicsLayer {
                             alpha = scrollButtonAlpha.value
-                            scaleX = scrollButtonScale.value
-                            scaleY = scrollButtonScale.value
                             outsets = shadowOutsets
-                        },
+                        }
+                        .shadow(3.dp, CircleShape, clip = false)
+                        .clip(CircleShape)
+                        .scrollButtonFrost(scrollButtonSource, dark)
+                        .border(0.5.dp, colors.onSurface.copy(alpha = if (dark) 0.16f else 0.10f), CircleShape)
+                        .clickable(role = Role.Button, onClick = scrollToBottom),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown),
                         contentDescription = stringResource(R.string.ui_back_to_bottom_32282e),
-                        modifier = Modifier.size(18.dp),
-                        tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp).graphicsLayer {
+                            scaleX = scrollButtonScale.value
+                            scaleY = scrollButtonScale.value
+                        },
+                        tint = colors.onSurface.copy(alpha = 0.94f),
                     )
                 }
             }
@@ -1101,7 +1342,15 @@ internal fun AgentConversationMessages(
     }
 }
 
+// 仅模糊顶栏下的普通聊天允许列表穿透；搜索栏和悬浮助手保留独立的顶部留白。
+internal fun shouldDrawChatUnderTopBar(blurBars: Boolean, assistantOverlay: Boolean, searchOpen: Boolean): Boolean =
+    blurBars && !assistantOverlay && !searchOpen
+
+internal fun shouldPinChatResize(previous: Int, current: Int, anchored: Boolean, canScrollForward: Boolean): Boolean =
+    anchored && canScrollForward && current > 0 && current < previous
+
 private data class BottomFollowLayout(
+    val height: Int,
     val enabled: Boolean,
     val bottomItemIndex: Int,
     val sentinelBottom: Int?,
@@ -1167,6 +1416,7 @@ internal sealed interface AgentTimelineEntry {
  */
 internal fun List<AgentChatMessageUi>.toTimelineEntries(
     previous: List<AgentTimelineEntry> = emptyList(),
+    preservePreviousWorkBoundaries: Boolean = false,
 ): List<AgentTimelineEntry> = buildList {
     val previousWorkByMessageId = previous.asSequence()
         .filterIsInstance<AgentTimelineEntry.WorkProcess>()
@@ -1194,6 +1444,13 @@ internal fun List<AgentChatMessageUi>.toTimelineEntries(
             return@forEach
         }
         if (message.isWorkProcessMessage()) {
+            // 搜索自动翻页不得把更多步骤插进顶部可见、可能已展开的过程条目内部：
+            // 仅稳定 key 无法保留其内部阅读偏移。保持既有分组完整，另起一个过程分组前置；
+            // 非搜索状态的常规分组逻辑不变。
+            if (preservePreviousWorkBoundaries && workMessages.isNotEmpty() &&
+                previousWorkByMessageId[message.id]?.messages?.firstOrNull()?.id == message.id) {
+                flushWorkProcess()
+            }
             workMessages += message
         } else {
             flushWorkProcess()
@@ -1202,6 +1459,14 @@ internal fun List<AgentChatMessageUi>.toTimelineEntries(
     }
     flushWorkProcess()
 }
+
+internal fun chatSearchTimelineIndex(entries: List<AgentTimelineEntry>, messageId: String?): Int =
+    if (messageId == null) -1 else entries.indexOfFirst { entry ->
+        when (entry) {
+            is AgentTimelineEntry.Message -> entry.message.id == messageId
+            is AgentTimelineEntry.WorkProcess -> entry.messages.any { it.id == messageId }
+        }
+    }
 
 private fun AgentTimelineEntry.contentType(): Any = when (this) {
     is AgentTimelineEntry.WorkProcess -> AgentTimelineEntry.WorkProcess::class
@@ -1248,7 +1513,9 @@ private fun SystemNoticeMessageUi.isTurnTerminalNotice(): Boolean =
 
 @Composable
 internal fun AgentChatBottomBar(
+    question: io.github.mangi.eta.agent.question.QuestionRound? = null,
     imeAvoidanceEnabled: Boolean,
+    activeTaskSnapshot: io.github.mangi.eta.agent.tasklist.TaskListSnapshot?,
     input: String,
     isCompacting: Boolean,
     contextUsage: AgentContextUsageUi,
@@ -1264,6 +1531,7 @@ internal fun AgentChatBottomBar(
     focusInputOnSync: Boolean,
     messageEdit: MessageEditUiState?,
     glassBackdrop: Backdrop?,
+    barBackdrop: Backdrop?,
     onSubmit: (String) -> Unit,
     onInterruptAndSubmit: (String) -> Unit,
     onSteerQueuedMessage: (String) -> Unit,
@@ -1392,6 +1660,19 @@ internal fun AgentChatBottomBar(
             }
         }
     }
+}
+
+/** 取最近一条用户消息之后最新的任务清单快照。 */
+private fun extractCurrentTurnTaskListSnapshot(
+    messages: List<io.github.mangi.eta.ui.model.AgentChatMessageUi>,
+): io.github.mangi.eta.agent.tasklist.TaskListSnapshot? {
+    val lastUserIndex = messages.indexOfLast { it is io.github.mangi.eta.ui.model.UserMessageUi }
+    for (i in messages.lastIndex downTo (lastUserIndex + 1).coerceAtLeast(0)) {
+        val tool = messages[i] as? io.github.mangi.eta.ui.model.ToolActivityMessageUi ?: continue
+        if (tool.toolName != io.github.mangi.eta.agent.tasklist.AgentTaskListToolCatalog.TOOL_NAME) continue
+        io.github.mangi.eta.agent.tasklist.TaskListSnapshot.decode(tool.command)?.let { return it }
+    }
+    return null
 }
 
 private const val BOTTOM_FOLLOW_RESPONSE_SECONDS = 0.085f

@@ -200,6 +200,7 @@ internal fun rememberMarkdownStyle(tone: MarkdownTone): MarkdownStyle {
                 codeBackground = ink.copy(alpha = if (isDark) 0.12f else 0.06f),
                 strongColor = strongColor,
                 codeColor = inlineCodeColor,
+                isDark = isDark,
             ),
         )
     }
@@ -250,6 +251,13 @@ internal fun MarkdownBlock.isStructuredContainer(): Boolean = when (this) {
     is MarkdownCode,
     is MarkdownMath,
     is MarkdownAlert,
+    is MarkdownMermaid,
+    is MarkdownChart,
+    is MarkdownImageGrid,
+    is MarkdownTaskCard,
+    is MarkdownRichPlaceholder,
+    is MarkdownInteractiveUi,
+    is MarkdownDocumentCard,
     is MarkdownTable,
     is MarkdownRule,
     -> true

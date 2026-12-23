@@ -111,6 +111,7 @@ import io.github.mangi.eta.ui.screens.characters.CharacterLibraryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterMemoryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterPersonaScreen
 import io.github.mangi.eta.ui.screens.enhance.SystemEnhanceScreen
+import io.github.mangi.eta.ui.screens.github.GitHubAccountScreen
 import io.github.mangi.eta.ui.screens.home.AgentHomeScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerCallsScreen
@@ -121,6 +122,7 @@ import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
 import io.github.mangi.eta.ui.screens.projects.MoveToProjectSheet
 import io.github.mangi.eta.ui.screens.projects.ProjectEditorSheet
 import io.github.mangi.eta.ui.screens.projects.ProjectEmptyChatState
+import io.github.mangi.eta.ui.screens.settings.ArmorSettingsScreen
 import io.github.mangi.eta.ui.screens.settings.AssistantOverlaySettingsScreen
 import io.github.mangi.eta.ui.screens.settings.ConversationTitleSettingsScreen
 import io.github.mangi.eta.ui.screens.skills.AgentSkillsScreen
@@ -517,6 +519,9 @@ fun AgentAppRoot(
             item.id in CorePermissionAttentionIds &&
                 (item.status == PermissionStatusUi.Missing || item.status == PermissionStatusUi.Warning)
         }
+        androidx.compose.runtime.CompositionLocalProvider(
+            io.github.mangi.eta.ui.components.LocalToolAccess provides appViewModel.toolAccess,
+        ) {
         AgentAppShell(
             currentRoute = route,
             isCurrentRoute = backStack.lastOrNull() == route,
@@ -635,6 +640,7 @@ fun AgentAppRoot(
                 content(padding)
             }
         }
+        }
     }
 
     fun NavEntryBuilder.registerSecondaryEntries(
@@ -645,6 +651,75 @@ fun AgentAppRoot(
         onReplace: (AppRoute) -> Unit,
         showTopBarBackButton: (AppRoute) -> Boolean = { true },
     ) {
+                    secondaryEntry<AppRoute.PromptStudio>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptStudioScreen(
+                            onBack = onPop,
+                            onNavigate = { route -> onPush(route) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptEditor>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptEditorScreen(
+                            onBack = onPop,
+                            onOpenNewPreset = { onPush(AppRoute.PromptPresetEditor(null)) },
+                            onManageGroups = { onPush(AppRoute.PromptToolGroups) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptVersions>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptVersionsScreen(onBack = onPop)
+                    }
+                    secondaryEntry<AppRoute.PromptTools>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptToolsScreen(
+                            onBack = onPop,
+                            onManageGroups = { onPush(AppRoute.PromptToolGroups) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptPresets>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptPresetsScreen(
+                            onBack = onPop,
+                            onEditPreset = { name -> onPush(AppRoute.PromptPresetEditor(name)) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptPresetEditor>(swipeDismiss, showTopBarBackButton) { route ->
+                        io.github.mangi.eta.ui.screens.prompts.PromptEditorScreen(
+                            onBack = onPop,
+                            presetMode = true,
+                            presetName = route.name,
+                            onManageGroups = { onPush(AppRoute.PromptToolGroups) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptSnapshots>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptSnapshotsScreen(
+                            onBack = onPop,
+                            onOpen = { fileName -> onPush(AppRoute.PromptSnapshotDetail(fileName)) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptSnapshotDetail>(swipeDismiss, showTopBarBackButton) { route ->
+                        io.github.mangi.eta.ui.screens.prompts.PromptSnapshotDetailScreen(
+                            fileName = route.fileName,
+                            onBack = onPop,
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptEffective>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptEffectiveScreen(
+                            onBack = onPop,
+                            onOpenSegment = { index -> onPush(AppRoute.PromptEffectiveItem(index)) },
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptEffectiveItem>(swipeDismiss, showTopBarBackButton) { route ->
+                        io.github.mangi.eta.ui.screens.prompts.PromptEffectiveItemScreen(
+                            segment = route.segment,
+                            onBack = onPop,
+                        )
+                    }
+                    secondaryEntry<AppRoute.PromptToolGroups>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptToolGroupsScreen(onBack = onPop)
+                    }
+                    secondaryEntry<AppRoute.PromptIntegrity>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.prompts.PromptIntegrityScreen(onBack = onPop)
+                    }
+                    secondaryEntry<AppRoute.GitHubAccount>(swipeDismiss, showTopBarBackButton) {
+                        io.github.mangi.eta.ui.screens.github.GitHubAccountScreen(onBack = onPop)
+                    }
         secondaryEntry<AppRoute.Tools>(swipeDismiss, showTopBarBackButton) {
             AgentToolsScreen(
                 state = toolsState,
@@ -677,6 +752,9 @@ fun AgentAppRoot(
         }
         secondaryEntry<AppRoute.ConversationTitleSettings>(swipeDismiss, showTopBarBackButton) {
             ConversationTitleSettingsScreen(onBack = onPop)
+        }
+        secondaryEntry<AppRoute.ArmorSettings>(swipeDismiss, showTopBarBackButton) {
+            ArmorSettingsScreen(onBack = onPop)
         }
         secondaryEntry<AppRoute.AssistantOverlaySettings>(swipeDismiss, showTopBarBackButton) {
             AssistantOverlaySettingsScreen(onBack = onPop)
@@ -1873,6 +1951,19 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.Settings,
     -> false
 
+    is AppRoute.PromptStudio,
+    is AppRoute.PromptEditor,
+    is AppRoute.PromptVersions,
+    is AppRoute.PromptTools,
+    is AppRoute.PromptPresets,
+    is AppRoute.PromptPresetEditor,
+    is AppRoute.PromptSnapshots,
+    is AppRoute.PromptSnapshotDetail,
+    is AppRoute.PromptEffective,
+    is AppRoute.PromptEffectiveItem,
+    is AppRoute.PromptToolGroups,
+    is AppRoute.PromptIntegrity,
+    is AppRoute.GitHubAccount,
     AppRoute.Tools,
     AppRoute.WebToolsSettings,
     AppRoute.ImageGenSettings,
@@ -1883,6 +1974,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     is AppRoute.ScheduledTaskEditor,
     AppRoute.Subagents,
     AppRoute.ConversationTitleSettings,
+    AppRoute.ArmorSettings,
     AppRoute.AssistantOverlaySettings,
     AppRoute.Characters,
     is AppRoute.CharacterDetail,

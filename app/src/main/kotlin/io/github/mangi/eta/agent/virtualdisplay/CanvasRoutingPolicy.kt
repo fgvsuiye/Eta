@@ -14,7 +14,8 @@ import java.util.Locale
  */
 internal object CanvasRoutingPolicy {
 
-    const val VIRTUAL_DISPLAY_NAME = "EtaAgentVirtualDisplay"
+    const val VIRTUAL_DISPLAY_NAME =
+        io.github.mangi.eta.BuildConfig.APPLICATION_ID + ".EtaAgentVirtualDisplay"
 
     // DisplayManager 公开与内部受信任虚拟屏标志位（AOSP DisplayManager.java）
     const val FLAG_PUBLIC = 1 shl 0
@@ -186,7 +187,7 @@ internal object CanvasRoutingPolicy {
         requested: RequestedDisplay = RequestedDisplay.AUTO,
         targetPackage: String? = null,
         foregroundPackageOnMainDisplay: String? = null,
-        ownPackage: String = "io.github.mangi.eta",
+        ownPackage: String = io.github.mangi.eta.BuildConfig.APPLICATION_ID,
     ): CanvasTarget = decideLaunchPlan(
         virtualDisplayEnabled = virtualDisplayEnabled,
         backendAvailable = backendAvailable,
@@ -202,7 +203,7 @@ internal object CanvasRoutingPolicy {
         requested: RequestedDisplay = RequestedDisplay.AUTO,
         targetPackage: String? = null,
         foregroundPackageOnMainDisplay: String? = null,
-        ownPackage: String = "io.github.mangi.eta",
+        ownPackage: String = io.github.mangi.eta.BuildConfig.APPLICATION_ID,
     ): CanvasLaunchPlan {
         if (!virtualDisplayEnabled) return CanvasLaunchPlan(CanvasTarget.MAIN_DISPLAY, "virtual_disabled")
         if (!backendAvailable) return CanvasLaunchPlan(CanvasTarget.MAIN_DISPLAY, "backend_unavailable")

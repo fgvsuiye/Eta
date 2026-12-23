@@ -39,7 +39,7 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "io.github.mangi.eta"
+        applicationId = "io.github.mangi.eta.l"
         minSdk = 34
         targetSdk = 37
         // versionCode 规则：yyyyMMdd + 两位当日序号（01 起），发版时随 versionName 一起手动递增。
@@ -124,12 +124,18 @@ android {
         checkReleaseBuilds = false
         // versionCode 采用日期编码，已发布值只能递增；上限 2100000000 足够覆盖到 2099 年。
         disable += "HighAppVersionCode"
+        // 移植自 Eta-por 的提示词工作台是中文单语文案，上游其余语言目录无对应条目；
+        // 以及 por 代码沿用 LocalContext.current 读取资源，上游新 AGP 才引入该检查。
+        disable += "MissingTranslation"
+        disable += "LocalContextGetResourceValueCall"
     }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric 在高版本 JDK 下需要访问内部 API，参数只作用于测试 JVM。
         unitTests.all {
+            // 备份流测试含 17MB 超大消息回环；定制树比上游多出移植测试，512MB 默认堆会 OOM。
+            it.maxHeapSize = "2g"
             it.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.util=ALL-UNNAMED",
@@ -150,7 +156,9 @@ androidComponents {
     onVariants { variant ->
         // 文件名只取 versionName：构建类型标记与 CI 构建元数据都由 versionNameSuffix 带出
         variant.outputs.forEach { output ->
-            output.outputFileName.set(output.versionName.map { "Eta-v$it.apk" })
+            // 归档命名规则：EtaL-<versionName，元数据分隔符由 + 归一为 ->.apk
+            // 例：versionName 4.0.1+inspect2 → EtaL-4.0.1-inspect2.apk
+            output.outputFileName.set(output.versionName.map { "EtaL-${it.replace('+', '-')}.apk" })
         }
     }
 }
@@ -174,6 +182,7 @@ dependencies {
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.icons.symbol)
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.miuix.material)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)

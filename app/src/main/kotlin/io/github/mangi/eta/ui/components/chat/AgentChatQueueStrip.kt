@@ -1,4 +1,5 @@
 package io.github.mangi.eta.ui.components.chat
+import io.github.mangi.eta.ui.components.chat.shell.LocalChatCardSurface
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -88,17 +89,18 @@ internal fun AgentChatQueueStrip(
         label = "queue_chevron",
     )
     val first = queuedMessages.first()
+    val surface = LocalChatCardSurface.current
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .squircleSurface(
-                color = MiuixTheme.colorScheme.surfaceContainer,
+                color = surface?.fill ?: MiuixTheme.colorScheme.surfaceContainer,
                 cornerRadius = QueueContainerCornerRadius,
             )
             .squircleBorder(
                 width = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.55f),
+                color = surface?.border ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.55f),
                 cornerRadius = QueueContainerCornerRadius,
             ),
     ) {

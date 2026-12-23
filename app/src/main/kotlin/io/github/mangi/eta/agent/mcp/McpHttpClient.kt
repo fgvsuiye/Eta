@@ -135,7 +135,7 @@ internal class McpHttpClient(
             }
             throw failure
         } catch (failure: McpJsonRpcException) {
-            if (failure.code == -32600) {
+            if (failure.code == -32600 || failure.code == -32000) {
                 throw McpProtocolCompatibilityException(failure)
             }
             throw failure
